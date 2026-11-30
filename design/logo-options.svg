@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="640" viewBox="0 0 960 640" font-family="Manrope, Segoe UI, Arial, sans-serif">
+  <rect width="960" height="640" fill="#FFF8F0"/>
+
+  <!-- Option 1: D monogram -->
+  <g transform="translate(20 20)">
+    <rect width="450" height="290" rx="18" fill="#FFFFFF" stroke="#E7E5E4"/>
+    <text x="24" y="40" font-size="20" font-weight="800" fill="#1C1917">1 · D monogram</text>
+    <g transform="translate(24 70)">
+      <rect width="96" height="96" rx="22" fill="#C2410C"/>
+      <g transform="scale(1.5)" fill="none" stroke="#FFFFFF" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M17 14h12a18 18 0 0 1 0 36H17z"/><path d="M22 35h17a8.5 8.5 0 0 1-17 0z"/><path d="M27 28c-1.6-2 1.6-3.6 0-6"/><path d="M33.5 28c-1.6-2 1.6-3.6 0-6"/>
+      </g>
+    </g>
+    <g transform="translate(150 92)">
+      <g transform="scale(0.8)" fill="none" stroke="#C2410C" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M17 14h12a18 18 0 0 1 0 36H17z"/><path d="M22 35h17a8.5 8.5 0 0 1-17 0z"/><path d="M27 28c-1.6-2 1.6-3.6 0-6"/><path d="M33.5 28c-1.6-2 1.6-3.6 0-6"/>
+      </g>
+      <text x="58" y="34" font-size="26" font-weight="800" fill="#1C1917">Dastarkhawan</text>
+    </g>
+    <text x="24" y="210" font-size="15" fill="#57534E">"D" ke andar garam bowl, naam aur kaam</text>
+    <text x="24" y="232" font-size="15" fill="#57534E">dono ek nishan mein.</text>
+  </g>
+
+  <!-- Option 2: 8-point star -->
+  <g transform="translate(490 20)">
+    <rect width="450" height="290" rx="18" fill="#FFFFFF" stroke="#E7E5E4"/>
+    <text x="24" y="40" font-size="20" font-weight="800" fill="#1C1917">2 · 8-point star</text>
+    <g transform="translate(24 70)">
+      <rect width="96" height="96" rx="22" fill="#1C1917"/>
+      <g transform="scale(1.5)">
+        <g fill="none" stroke="#FDBA74" stroke-width="2.8" stroke-linejoin="round"><rect x="18" y="18" width="28" height="28"/><path d="M32 12l20 20-20 20-20-20z"/></g>
+        <circle cx="32" cy="32" r="7.5" fill="none" stroke="#FFFFFF" stroke-width="2.8"/>
+      </g>
+    </g>
+    <g transform="translate(150 92)">
+      <g transform="scale(0.8)" fill="none" stroke="#C2410C" stroke-width="3.6" stroke-linejoin="round">
+        <rect x="17" y="17" width="30" height="30"/><path d="M32 10l22 22-22 22-22-22z"/><circle cx="32" cy="32" r="8"/>
+      </g>
+      <text x="58" y="34" font-size="26" font-weight="800" fill="#1C1917">Dastarkhawan</text>
+    </g>
+    <text x="24" y="210" font-size="15" fill="#57534E">Islami geometric dastarkhawan, beech mein</text>
+    <text x="24" y="232" font-size="15" fill="#57534E">plate. Rasmi aur cultural.</text>
+  </g>
+
+  <!-- Option 3: bowl and heart -->
+  <g transform="translate(20 330)">
+    <rect width="450" height="290" rx="18" fill="#FFFFFF" stroke="#E7E5E4"/>
+    <text x="24" y="40" font-size="20" font-weight="800" fill="#1C1917">3 · Bowl aur dil</text>
+    <g transform="translate(24 70)">
+      <rect width="96" height="96" rx="22" fill="#166534"/>
+      <g transform="scale(1.5)" fill="none" stroke="#FFFFFF" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M13 34h38a19 19 0 0 1-38 0z"/><path d="M32 27l-6.2-5.6a3.8 3.8 0 0 1 6.2-4.4 3.8 3.8 0 0 1 6.2 4.4z"/>
+      </g>
+    </g>
+    <g transform="translate(150 92)">
+      <g transform="scale(0.8)" fill="none" stroke="#166534" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M13 34h38a19 19 0 0 1-38 0z"/><path d="M32 27l-6.2-5.6a3.8 3.8 0 0 1 6.2-4.4 3.8 3.8 0 0 1 6.2 4.4z"/>
+      </g>
+      <text x="58" y="34" font-size="26" font-weight="800" fill="#1C1917">Dastarkhawan</text>
+    </g>
+    <text x="24" y="210" font-size="15" fill="#57534E">Khane ka bowl, upar dil. Charity</text>
+    <text x="24" y="232" font-size="15" fill="#57534E">organizations jaisa narm aur bharosemand.</text>
+  </g>
+
+  <!-- Option 4: location pin + bowl -->
+  <g transform="translate(490 330)">
+    <rect width="450" height="290" rx="18" fill="#FFFFFF" stroke="#E7E5E4"/>
+    <text x="24" y="40" font-size="20" font-weight="800" fill="#1C1917">4 · Location pin + bowl</text>
+    <g transform="translate(24 70)">
+      <rect width="96" height="96" rx="22" fill="#C2410C"/>
+      <g transform="scale(1.5)" fill="none" stroke="#FFFFFF" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M32 55S15 39 15 27a17 17 0 0 1 34 0c0 12-17 28-17 28z"/><path d="M23.5 27h17a8.5 8.5 0 0 1-17 0z"/><path d="M29 21c-1.4-1.8 1.4-3.2 0-5.2"/><path d="M35 21c-1.4-1.8 1.4-3.2 0-5.2"/>
+      </g>
+    </g>
+    <g transform="translate(150 92)">
+      <g transform="scale(0.8)" fill="none" stroke="#C2410C" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M32 55S15 39 15 27a17 17 0 0 1 34 0c0 12-17 28-17 28z"/><path d="M23.5 27h17a8.5 8.5 0 0 1-17 0z"/><path d="M29 21c-1.4-1.8 1.4-3.2 0-5.2"/><path d="M35 21c-1.4-1.8 1.4-3.2 0-5.2"/>
+      </g>
+      <text x="58" y="34" font-size="26" font-weight="800" fill="#1C1917">Dastarkhawan</text>
+    </g>
+    <text x="24" y="210" font-size="15" fill="#57534E">"Qareeb khana" ka seedha nishan, map</text>
+    <text x="24" y="232" font-size="15" fill="#57534E">wale app ke saath fit.</text>
+  </g>
+</svg>

@@ -1,0 +1,414 @@
+// Edge Function "sms-in": an SMS arrived on Dastarkhawan's gateway phone.
+//
+// The Android app "SMS Gateway" (sms-gate.app) calls this URL for every SMS the phone gets.
+// What people send (replies are in simple Urdu, one item per block, so they are easy to read):
+//   <area>  e.g. "Samanabad" (a KHANA / FOOD / کھانا in front is skipped) → the 3 nearest foods.
+//        Starts within 3 km and widens (6, 10, 15, 25 km); if nothing in the city, the nearest
+//        food anywhere is still sent, with how many km away it is.
+//   <area> <city>  e.g. "Samanabad Multan"  → that city; it is remembered for this phone.
+//   1   (or "1 3") → ask the donor for food no. 1 (for 3 people); the donor sees it in the app
+//   MADAD / HELP   → how to use it
+// When the donor accepts, the "sms-send" function texts the address and the 4-digit code.
+//
+// Settings (Supabase → Edge Functions → Secrets):
+//   SMS_GATEWAY_USER, SMS_GATEWAY_PASSWORD  from the gateway app (Settings → Cloud server)
+//   SMS_SIGNING_KEY                         from the gateway app: Settings → Webhooks → Signing key
+//   SMS_DEFAULT_CITY (optional)             city until a phone names one; default Lahore
+// "Verify JWT" must be OFF for this function: the gateway phone has no Supabase login.
+// Instead every call is checked with the signing key, so nobody else can fake an SMS.
+
+import { createClient } from 'npm:@supabase/supabase-js@2';
+
+// ── SMS texts (Urdu): change the wording here ────────────────────────────────
+// Dish and area names stay as the donor typed them.
+type Item = { dish: string; people: number; place: string; km?: number };
+const TEXT = {
+  help: 'دسترخوان\n\nکھانا ڈھونڈنے کے لیے اپنے علاقے کا نام بھیجیں۔\n\nمثال: Samanabad\n\nدوسرا شہر ہو تو ساتھ لکھیں، جیسے: Samanabad Multan',
+  list: (where: string, items: Item[], far: boolean, header?: string) =>
+    `دسترخوان\n${header ?? (far ? `${where} کے قریب کھانا نہیں ملا۔ سب سے قریب یہ ہے:` : `${where} کے قریب کھانا:`)}\n\n` +
+    items
+      .map(
+        (it, i) =>
+          `${i + 1}) ${it.dish}\n${forPeople(it.people)}\nجگہ: ${it.place}${it.km != null ? ` (${kmText(it.km)})` : ''}`,
+      )
+      .join('\n\n') +
+    '\n\nکھانا لینے کے لیے صرف اس کا نمبر بھیجیں۔\nمثال: 1\n\nاگر آپ 3 لوگ ہیں تو بھیجیں: 1 3',
+  noFood: 'دسترخوان\n\nابھی کہیں بھی کھانا موجود نہیں۔\nتھوڑی دیر بعد اپنے علاقے کا نام دوبارہ بھیجیں۔',
+  /** The area wasn't found, so the food nearest the city centre is listed instead. */
+  roughHeader: (area: string, city: string) => `"${area}" نقشے پر نہیں ملا۔\n${city} میں یہ کھانا موجود ہے:`,
+  noList: 'دسترخوان\n\nپہلے اپنے علاقے کا نام بھیجیں۔\n\nمثال: Samanabad',
+  badNumber: (max: number) => `دسترخوان\n\n1 سے ${max} تک کوئی نمبر بھیجیں۔`,
+  gone: 'دسترخوان\n\nیہ کھانا ختم ہو گیا ہے۔\nاپنے علاقے کا نام دوبارہ بھیجیں۔',
+  already: 'دسترخوان\n\nآپ اس کھانے کے لیے پہلے ہی کہہ چکے ہیں۔\nڈونر کے جواب کا انتظار کریں۔',
+  sent: (dish: string, n: number) =>
+    `دسترخوان\n\nآپ کی درخواست ڈونر کو بھیج دی گئی ہے:\n${dish}، ${forPeople(n)}\n\nڈونر مان گیا تو آپ کو پتہ اور ایک کوڈ SMS میں ملے گا۔`,
+  limited: 'دسترخوان\n\nآپ نے بہت زیادہ پیغام بھیجے ہیں۔\nایک گھنٹے بعد دوبارہ کوشش کریں۔',
+};
+
+/** 1 → "1 شخص کے لیے", 4 → "4 لوگوں کے لیے" */
+const forPeople = (n: number) => (n === 1 ? '1 شخص کے لیے' : `${n} لوگوں کے لیے`);
+
+const LIST_MINUTES = 180; // a food list can be answered for 3 hours
+const MAX_SMS_PER_HOUR = 30; // per phone, so nobody can use up the SIM's SMS bundle
+const MAX_SERVINGS = 15;
+const LIST_SIZE = 3; // Urdu SMS are long: 3 foods keep the reply short
+const KEYWORDS = ['KHANA', 'KHAANA', 'KHANNA', 'FOOD', 'کھانا'];
+
+const env = (k: string) => Deno.env.get(k) ?? '';
+const db = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'), {
+  auth: { persistSession: false },
+});
+// Missing settings are the usual reason nothing happens: name them in the Logs.
+for (const k of ['SUPABASE_SERVICE_ROLE_KEY', 'SMS_GATEWAY_USER', 'SMS_GATEWAY_PASSWORD', 'SMS_SIGNING_KEY']) {
+  if (!env(k)) console.error(`[sms-in] secret ${k} is not set`);
+}
+
+Deno.serve(async (req) => {
+  if (req.method !== 'POST') return new Response('POST only', { status: 405 });
+
+  // 1. Only the gateway phone may call this: check its signature on the exact body.
+  const raw = await req.text();
+  const ts = req.headers.get('x-timestamp') ?? '';
+  const sig = req.headers.get('x-signature') ?? '';
+  if (!(await validSignature(raw, ts, sig))) return new Response('bad signature', { status: 401 });
+
+  let event: { id?: string; event?: string; payload?: { message?: string; sender?: string } };
+  try {
+    event = JSON.parse(raw);
+  } catch {
+    return new Response('bad json', { status: 400 });
+  }
+  if (event.event !== 'sms:received' || !event.id || !event.payload?.sender) return ok(`ignored event ${event.event}`);
+
+  const phone = pkPhone(event.payload.sender);
+  const body = (event.payload.message ?? '').trim().slice(0, 300);
+  if (!phone) return ok(`not a Pakistani mobile number: ${String(event.payload.sender).slice(0, 4)}…`);
+
+  // 2. The same SMS twice (the gateway retries) is handled once.
+  const { error: saveError } = await db.from('sms_inbox').insert({ id: event.id, sender: phone, body });
+  if (saveError?.code === '23505') return ok('already handled');
+  if (saveError) {
+    // Not a duplicate: the database refused (e.g. a wrong server key). Say so in the logs.
+    console.error('[sms-in] database error', saveError);
+    return ok(`database error: ${saveError.message}`);
+  }
+
+  // 3. Too many SMS from one phone: say so once, then stay quiet for the hour.
+  const hourAgo = new Date(Date.now() - 3600_000).toISOString();
+  const { count } = await db
+    .from('sms_inbox')
+    .select('id', { count: 'exact', head: true })
+    .eq('sender', phone)
+    .gte('received_at', hourAgo);
+  const sent = count ?? 0;
+  if (sent > MAX_SMS_PER_HOUR + 1) return ok(`rate limited (${sent} SMS this hour)`);
+
+  // 4. Answer.
+  const reply = sent > MAX_SMS_PER_HOUR ? TEXT.limited : await answer(phone, body);
+  try {
+    await sendSms(phone, reply);
+  } catch (e) {
+    console.error('[sms-in] could not send reply', e);
+    return ok('reply failed');
+  }
+  return ok(`reply sent for "${body.slice(0, 30)}"`);
+});
+
+async function answer(phone: string, body: string): Promise<string> {
+  const words = body.split(/[\s,،.\-]+/).filter(Boolean);
+  const first = (words[0] ?? '').toUpperCase();
+
+  if (!words.length || ['MADAD', 'HELP', 'مدد'].includes(first)) return TEXT.help;
+  if (/^\d+$/.test(first)) return requestFood(phone, Number(first), Number(words[1] ?? 1));
+  // Just "Ichhra" (or "KHANA Ichhra"): everything after the keyword is the area.
+  const rest = KEYWORDS.includes(first) ? words.slice(1) : words;
+  const area = rest.join(' ').slice(0, 60);
+  return area ? foodList(phone, area) : TEXT.help;
+}
+
+// ── Finding food near an area (like inDrive: start close, widen step by step) ─────
+
+type Point = { lat: number; lng: number };
+/** Rings in km. If nothing is inside the last one, the nearest food anywhere is sent. */
+const RINGS_KM = [3, 6, 10, 15, 25];
+const DEFAULT_CITY = (env('SMS_DEFAULT_CITY') || 'Lahore').toLowerCase();
+
+/** City centres (to keep a typo search in the right city) and their Urdu names. */
+const CITIES: Record<string, Point & { ur: string }> = {
+  lahore: { lat: 31.52, lng: 74.35, ur: 'لاہور' },
+  karachi: { lat: 24.86, lng: 67.01, ur: 'کراچی' },
+  islamabad: { lat: 33.69, lng: 73.05, ur: 'اسلام آباد' },
+  rawalpindi: { lat: 33.6, lng: 73.04, ur: 'راولپنڈی' },
+  multan: { lat: 30.2, lng: 71.47, ur: 'ملتان' },
+  faisalabad: { lat: 31.42, lng: 73.08, ur: 'فیصل آباد' },
+  peshawar: { lat: 34.01, lng: 71.58, ur: 'پشاور' },
+  quetta: { lat: 30.18, lng: 66.98, ur: 'کوئٹہ' },
+  sialkot: { lat: 32.49, lng: 74.52, ur: 'سیالکوٹ' },
+  gujranwala: { lat: 32.16, lng: 74.19, ur: 'گوجرانوالہ' },
+  hyderabad: { lat: 25.4, lng: 68.37, ur: 'حیدرآباد' },
+  bahawalpur: { lat: 29.4, lng: 71.68, ur: 'بہاولپور' },
+  sargodha: { lat: 32.08, lng: 72.67, ur: 'سرگودھا' },
+  sukkur: { lat: 27.7, lng: 68.86, ur: 'سکھر' },
+};
+const CITY_KM = 40;
+
+type Post = {
+  id: string;
+  dish: string;
+  remaining: number;
+  area: string;
+  address: string;
+  lat: number | null;
+  lng: number | null;
+};
+
+/**
+ * Which city is this SMS about? A city written in the SMS wins and is remembered for the
+ * phone ("Samanabad Multan" → Multan from now on). Otherwise the phone's last city, else Lahore.
+ */
+async function cityFor(phone: string, area: string): Promise<{ city: string; place: string }> {
+  const lower = area.toLowerCase();
+  const named = Object.keys(CITIES).find((c) => lower.includes(c) || area.includes(CITIES[c].ur));
+  if (named) {
+    await db.from('sms_users').upsert({ phone, city: named, updated_at: new Date().toISOString() });
+    const place = area.replace(new RegExp(named, 'i'), '').replace(CITIES[named].ur, '').trim() || area;
+    return { city: named, place };
+  }
+  const { data } = await db.from('sms_users').select('city').eq('phone', phone).maybeSingle();
+  return { city: data?.city && CITIES[data.city] ? data.city : DEFAULT_CITY, place: area };
+}
+
+async function foodList(phone: string, area: string): Promise<string> {
+  const { city, place } = await cityFor(phone, area);
+  const where = `${place}، ${CITIES[city]?.ur ?? city}`;
+
+  const found = await findPlace(place, city);
+  if (!found) console.log(`[sms-in] place not found on map: ${place} (${city}), using the city centre`);
+  const centre = CITIES[city] ?? CITIES.lahore;
+  const here = found ?? { lat: centre.lat, lng: centre.lng };
+
+  const { data } = await db
+    .from('food_posts')
+    .select('id, dish, remaining, area, address, lat, lng')
+    .gt('remaining', 0)
+    .gt('expires_at', new Date().toISOString())
+    .order('expires_at')
+    .limit(200);
+  const posts = (data ?? []) as Post[];
+
+  // Distance to every food. Posts without GPS are placed by their address (once, then cached).
+  let lookups = 0;
+  const withKm: { post: Post; km: number }[] = [];
+  for (const post of posts) {
+    let at: Point | null = post.lat != null && post.lng != null ? { lat: post.lat, lng: post.lng } : null;
+    if (!at && lookups < 5) {
+      lookups++;
+      const named = Object.keys(CITIES).find((c) => post.address.toLowerCase().includes(c));
+      at = await findPlace(post.address, named ?? city);
+    }
+    if (at) withKm.push({ post, km: distanceKm(here, at) });
+  }
+  if (!withKm.length) return TEXT.noFood;
+  withKm.sort((a, b) => a.km - b.km);
+
+  // Closest ring that has food; if none (even 25 km), the nearest food anywhere.
+  let picked = withKm.slice(0, LIST_SIZE);
+  let far = true;
+  for (const r of RINGS_KM) {
+    const inRing = withKm.filter((x) => x.km <= r);
+    if (inRing.length) {
+      picked = inRing.slice(0, LIST_SIZE);
+      far = r > RINGS_KM[0];
+      break;
+    }
+  }
+  console.log(`[sms-in] ${where}: ${picked.length} food, nearest ${Math.round(picked[0].km)} km`);
+
+  await db.from('sms_sessions').upsert({
+    phone,
+    area: place.slice(0, 60),
+    post_ids: picked.map((x) => x.post.id),
+    updated_at: new Date().toISOString(),
+  });
+  return TEXT.list(
+    where,
+    picked.map((x) => ({ dish: x.post.dish, people: x.post.remaining, place: x.post.area, km: x.km })),
+    far,
+    found ? undefined : TEXT.roughHeader(place, CITIES[city]?.ur ?? city),
+  );
+}
+
+/**
+ * "Samanabad" in Lahore → its spot on the map, remembered in sms_places.
+ * First OpenStreetMap (exact names), then Photon, which also understands spellings like
+ * "Samnabad" or "Gulbarg". The spot must lie within 40 km of that city, so Samanabad Lahore
+ * and Samanabad Multan are never mixed up. Map errors are not remembered (tried again later).
+ */
+async function findPlace(text: string, city: string): Promise<Point | null> {
+  const clean = text.trim().replace(/\s+/g, ' ').slice(0, 120);
+  if (!clean) return null;
+  const centre = CITIES[city] ?? CITIES.lahore;
+  const query = clean.toLowerCase().includes(city) ? clean : `${clean}, ${city}`;
+  const key = `${query}, pakistan`.toLowerCase();
+
+  const { data: cached } = await db.from('sms_places').select('lat, lng, found').eq('query', key).maybeSingle();
+  if (cached) return cached.found ? { lat: cached.lat, lng: cached.lng } : null;
+
+  const inCity = (pt: Point | null) => (pt && distanceKm(pt, centre) <= CITY_KM ? pt : null);
+
+  // a) A donor in this city already posted from an area with this name: use their GPS.
+  const known = await knownArea(clean, centre);
+  if (known) return known;
+
+  // b) The map services, each on its own: one being blocked or busy doesn't stop the other.
+  let failed = 0;
+  let spot: Point | null = null;
+  for (const lookup of [() => nominatim(`${query}, Pakistan`), () => photon(query, centre)]) {
+    try {
+      spot = inCity(await lookup());
+    } catch (e) {
+      failed++;
+      console.error('[sms-in] map lookup failed', String(e));
+    }
+    if (spot) break;
+  }
+  // "Not found" is remembered only when both services really answered.
+  if (spot || !failed) {
+    await db.from('sms_places').upsert({ query: key, found: !!spot, lat: spot?.lat ?? null, lng: spot?.lng ?? null });
+  }
+  return spot;
+}
+
+/** "samanabad" → the GPS of a food posted from Samanabad in this city (any time, even old ones). */
+async function knownArea(text: string, centre: Point): Promise<Point | null> {
+  const name = text.split(',')[0].trim();
+  if (name.length < 3 || /[%_]/.test(name)) return null;
+  const { data } = await db
+    .from('food_posts')
+    .select('lat, lng')
+    .ilike('area', `%${name}%`)
+    .not('lat', 'is', null)
+    .limit(20);
+  const near = ((data ?? []) as Point[]).find((pt) => distanceKm(pt, centre) <= CITY_KM);
+  return near ? { lat: near.lat, lng: near.lng } : null;
+}
+
+const UA = { 'User-Agent': 'Dastarkhawan-SMS/1.0 (food sharing)' };
+
+/** A map service that is down or busy throws, so the "not found" isn't remembered. */
+async function nominatim(q: string): Promise<Point | null> {
+  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=pk&q=${encodeURIComponent(q)}`;
+  const res = await fetch(url, { headers: UA });
+  if (!res.ok) throw new Error(`nominatim ${res.status}`);
+  const hit = ((await res.json()) as { lat: string; lon: string }[])[0];
+  return hit ? { lat: Number(hit.lat), lng: Number(hit.lon) } : null;
+}
+
+async function photon(q: string, near: Point): Promise<Point | null> {
+  const url = `https://photon.komoot.io/api/?limit=1&lat=${near.lat}&lon=${near.lng}&q=${encodeURIComponent(q)}`;
+  const res = await fetch(url, { headers: UA });
+  if (!res.ok) throw new Error(`photon ${res.status}`);
+  const hit = ((await res.json()) as { features?: { geometry: { coordinates: [number, number] } }[] }).features?.[0];
+  return hit ? { lat: hit.geometry.coordinates[1], lng: hit.geometry.coordinates[0] } : null;
+}
+
+function distanceKm(a: Point, b: Point) {
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const dLat = rad(b.lat - a.lat);
+  const dLng = rad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 6371 * 2 * Math.asin(Math.sqrt(h));
+}
+
+function kmText(km: number) {
+  return km < 1 ? 'بالکل قریب' : `${Math.round(km)} کلومیٹر دور`;
+}
+
+// "1" or "1 3": the donor of food no. 1 gets a request (for 3 people).
+async function requestFood(phone: string, choice: number, people: number): Promise<string> {
+  const since = new Date(Date.now() - LIST_MINUTES * 60_000).toISOString();
+  const { data: session } = await db
+    .from('sms_sessions')
+    .select('area, post_ids')
+    .eq('phone', phone)
+    .gte('updated_at', since)
+    .maybeSingle();
+  if (!session) return TEXT.noList;
+
+  const ids = session.post_ids as string[];
+  if (choice < 1 || choice > ids.length) return TEXT.badNumber(ids.length);
+  const postId = ids[choice - 1];
+
+  const { data: post } = await db
+    .from('food_posts')
+    .select('id, dish, remaining, expires_at')
+    .eq('id', postId)
+    .maybeSingle();
+  if (!post || post.remaining < 1 || Date.parse(post.expires_at) <= Date.now()) return TEXT.gone;
+
+  const { data: open } = await db
+    .from('claim_requests')
+    .select('id')
+    .eq('post_id', postId)
+    .eq('phone', phone)
+    .in('status', ['new', 'accepted'])
+    .limit(1);
+  if (open?.length) return TEXT.already;
+
+  const servings = Math.max(1, Math.min(MAX_SERVINGS, post.remaining, Number.isFinite(people) ? people : 1));
+  const { error } = await db.from('claim_requests').insert({
+    post_id: postId,
+    channel: 'sms',
+    area: session.area,
+    servings,
+    phone,
+  });
+  if (error) {
+    console.error('[sms-in] could not save request', error);
+    return TEXT.gone;
+  }
+  return TEXT.sent(post.dish, servings);
+}
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
+
+/** "03001234567", "923001234567", "+92 300 1234567" → "+923001234567"; anything else → null. */
+function pkPhone(raw: string): string | null {
+  const d = raw.replace(/\D/g, '');
+  const local = d.startsWith('92') ? d.slice(2) : d.startsWith('0') ? d.slice(1) : d;
+  return /^3\d{9}$/.test(local) ? `+92${local}` : null;
+}
+
+/** HMAC-SHA256 of body + timestamp with the signing key, as the gateway signs it. */
+async function validSignature(body: string, ts: string, sig: string) {
+  const key = env('SMS_SIGNING_KEY');
+  if (!key || !ts || !sig) return false;
+  if (Math.abs(Date.now() / 1000 - Number(ts)) > 300) return false; // older than 5 minutes
+  const enc = new TextEncoder();
+  const k = await crypto.subtle.importKey('raw', enc.encode(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const mac = new Uint8Array(await crypto.subtle.sign('HMAC', k, enc.encode(body + ts)));
+  const hex = Array.from(mac, (b) => b.toString(16).padStart(2, '0')).join('');
+  const given = sig.toLowerCase();
+  if (hex.length !== given.length) return false;
+  let diff = 0;
+  for (let i = 0; i < hex.length; i++) diff |= hex.charCodeAt(i) ^ given.charCodeAt(i);
+  return diff === 0;
+}
+
+/** Sends an SMS from the gateway phone (sms-gate.app cloud server). */
+async function sendSms(to: string, text: string) {
+  const base = env('SMS_GATEWAY_URL') || 'https://api.sms-gate.app';
+  const auth = btoa(`${env('SMS_GATEWAY_USER')}:${env('SMS_GATEWAY_PASSWORD')}`);
+  const res = await fetch(`${base}/3rdparty/v1/messages`, {
+    method: 'POST',
+    headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ textMessage: { text }, phoneNumbers: [to], ttl: 3600 }),
+  });
+  if (!res.ok) throw new Error(`gateway ${res.status}: ${await res.text()}`);
+}
+
+/** Every outcome is written to the function's Logs (Supabase → Edge Functions → sms-in → Logs). */
+function ok(note: string) {
+  console.log(`[sms-in] ${note}`);
+  return new Response(JSON.stringify({ ok: true, note }), { headers: { 'Content-Type': 'application/json' } });
+}
