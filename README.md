@@ -26,8 +26,9 @@ kindness covers the fare. The donor pays, the two split it 50-50, or a volunteer
 
 ## Run it on your phone
 
-You won't need any accounts or keys. Without them, the app opens in **demo mode**, already
-stocked with sample food, riders and hubs.
+You won't need any accounts or keys. Without them, the app opens in **demo mode**: it starts
+empty, and whatever you post stays on your phone. Share some food first, then switch to
+**Get food** to find it.
 
 | On your laptop | On your phone |
 |---|---|
@@ -222,7 +223,7 @@ Collects the food and gives the code. Done.
 | **SMS server** | **Supabase Edge Functions** (Deno, TypeScript) |
 | **SMS gateway** | An Android phone running the open-source SMS Gateway app, with signed webhooks |
 | **Place search** | OpenStreetMap **Nominatim** and **Photon**, cached in the database |
-| **Demo mode** | Runs with no backend at all, using sample data stored on the phone (AsyncStorage) |
+| **Demo mode** | Runs with no backend at all, keeping everything on the phone (AsyncStorage) |
 | **Code quality** | TypeScript, ESLint, Prettier |
 
 ## Project structure

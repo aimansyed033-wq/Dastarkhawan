@@ -1,9 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
+import { Platform, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import MapView, { Circle, Marker, Polyline } from 'react-native-maps';
 
 import { Colors, Fonts, themed, Type } from '@/constants/brand';
 import type { LatLng } from '@/data/food';
+
+import { StandInMap } from './food-map-standin';
 
 export type MapPin = { id: string; coord: LatLng; label: string; highlight?: boolean };
 
@@ -24,8 +27,19 @@ function delta(spanKm: number, latitude: number) {
   return { latitudeDelta: latDelta, longitudeDelta: spanKm / (111.32 * Math.cos((latitude * Math.PI) / 180)) };
 }
 
+/**
+ * Google Maps on Android needs our own Google Cloud key once the app is built as an APK
+ * (Expo Go brings its own). Until we have one, the APK draws the stand-in map instead.
+ */
+const standIn = Platform.OS === 'android' && Constants.executionEnvironment !== ExecutionEnvironment.StoreClient;
+
 /** Real map (Google on Android, Apple on iPhone). The web build uses food-map.web.tsx. */
-export function FoodMap({ center, spanKm, pins = [], onPinPress, radiusKm, route, rider, style }: FoodMapProps) {
+export function FoodMap(props: FoodMapProps) {
+  if (standIn) return <StandInMap {...props} />;
+  return <RealMap {...props} />;
+}
+
+function RealMap({ center, spanKm, pins = [], onPinPress, radiusKm, route, rider, style }: FoodMapProps) {
   return (
     <MapView
       style={[StyleSheet.absoluteFill, style]}

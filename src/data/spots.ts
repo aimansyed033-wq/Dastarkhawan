@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { backendOn, ensureUserId, supabase } from '@/lib/supabase';
 import { uploadPhoto } from '@/lib/upload-photo';
 
-import { FALLBACK_LOCATION, type LatLng } from './food';
+import type { LatLng } from './food';
 
 // Food spots: NGOs, langars, food banks and free-meal places (supabase/fix-005-food-spots.sql).
 // They register like a restaurant on Foodpanda; donors with nobody nearby send food to them.
@@ -53,34 +53,8 @@ const toSpot = (r: SpotRow): FoodSpot => ({
 });
 
 const DEMO_KEY = 'dastarkhawan.mySpot';
-const near = (north: number, east: number): LatLng => ({
-  latitude: FALLBACK_LOCATION.latitude + north / 110.574,
-  longitude: FALLBACK_LOCATION.longitude + east / 95,
-});
-/** Made-up spots for the demo (not real organisations). */
-const DEMO_SPOTS: FoodSpot[] = [
-  {
-    id: 'demo-langar',
-    name: 'Community Langar',
-    address: 'Main Bazaar, Ichhra, Lahore',
-    coord: near(0.8, -0.6),
-    hours: 'Daily 12–3 pm, 7–10 pm',
-  },
-  {
-    id: 'demo-foodbank',
-    name: 'Neighbourhood Food Bank',
-    address: 'Block C, Model Town, Lahore',
-    coord: near(-1.6, 1.2),
-    hours: 'Mon–Sat 10 am–6 pm',
-  },
-  {
-    id: 'demo-dastarkhwan',
-    name: 'Free Dastarkhwan Point',
-    address: 'Near Data Darbar, Lahore',
-    coord: near(2.4, -1.8),
-    hours: 'Every evening after Maghrib',
-  },
-];
+/** No made-up spots: demo mode only shows the hub registered on this phone. */
+const DEMO_SPOTS: FoodSpot[] = [];
 
 const SPOT_COLUMNS: string = 'id, name, address, lat, lng, hours, phone, photo_url';
 const SPOT_COLUMNS_OLD: string = 'id, name, address, lat, lng, hours, phone';

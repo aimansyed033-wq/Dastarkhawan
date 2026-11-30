@@ -64,7 +64,11 @@ export default function NeedyScreen() {
             <Chip key={r} label={t('withinKm', { km: r })} selected={radius === r} onPress={() => setRadius(r)} />
           ))}
         </View>
-        {widened ? <Text style={[styles.note, text]}>{t('widened', { from: radius, to: usedRadius })}</Text> : null}
+        {!items.length ? (
+          <Text style={[styles.note, text]}>{t('noFoodNear')}</Text>
+        ) : widened ? (
+          <Text style={[styles.note, text]}>{t('widened', { from: radius, to: usedRadius })}</Text>
+        ) : null}
 
         <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
           {items.map(({ post, km }, i) => (

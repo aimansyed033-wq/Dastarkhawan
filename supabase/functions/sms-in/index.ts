@@ -14,6 +14,7 @@
 //   SMS_GATEWAY_USER, SMS_GATEWAY_PASSWORD  from the gateway app (Settings → Cloud server)
 //   SMS_SIGNING_KEY                         from the gateway app: Settings → Webhooks → Signing key
 //   SMS_DEFAULT_CITY (optional)             city until a phone names one; default Lahore
+//   LOCATIONIQ_KEY (optional)               free key from locationiq.com, for finding areas (exact and misspelled)
 // "Verify JWT" must be OFF for this function: the gateway phone has no Supabase login.
 // Instead every call is checked with the signing key, so nobody else can fake an SMS.
 
@@ -70,7 +71,12 @@ Deno.serve(async (req) => {
   const raw = await req.text();
   const ts = req.headers.get('x-timestamp') ?? '';
   const sig = req.headers.get('x-signature') ?? '';
-  if (!(await validSignature(raw, ts, sig))) return new Response('bad signature', { status: 401 });
+  if (!(await validSignature(raw, ts, sig))) {
+    // Say why in the logs: an old timestamp (a late retry) or a wrong signing key.
+    const age = Math.round(Date.now() / 1000 - Number(ts));
+    console.error(`[sms-in] refused: bad signature (timestamp ${ts ? `${age}s old` : 'missing'})`);
+    return new Response('bad signature', { status: 401 });
+  }
 
   let event: { id?: string; event?: string; payload?: { message?: string; sender?: string } };
   try {
@@ -263,7 +269,16 @@ async function findPlace(text: string, city: string): Promise<Point | null> {
   // b) The map services, each on its own: one being blocked or busy doesn't stop the other.
   let failed = 0;
   let spot: Point | null = null;
-  for (const lookup of [() => nominatim(`${query}, Pakistan`), () => photon(query, centre)]) {
+  const lookups = [() => nominatim(`${query}, Pakistan`), () => photon(query, centre)];
+  // LocationIQ (free key) first when set: keyed services don't block cloud servers.
+  // Search finds exact names; autocomplete also catches misspellings ("Ichra" → Ichhra).
+  if (env('LOCATIONIQ_KEY')) {
+    lookups.unshift(
+      () => locationiq('search', `${query}, Pakistan`),
+      () => locationiq('autocomplete', query),
+    );
+  }
+  for (const lookup of lookups) {
     try {
       spot = inCity(await lookup());
     } catch (e) {
@@ -300,6 +315,19 @@ async function nominatim(q: string): Promise<Point | null> {
   const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=pk&q=${encodeURIComponent(q)}`;
   const res = await fetch(url, { headers: UA });
   if (!res.ok) throw new Error(`nominatim ${res.status}`);
+  const hit = ((await res.json()) as { lat: string; lon: string }[])[0];
+  return hit ? { lat: Number(hit.lat), lng: Number(hit.lon) } : null;
+}
+
+/** LocationIQ: OpenStreetMap data behind a free key (5,000 lookups a day), so it isn't blocked. */
+async function locationiq(kind: 'search' | 'autocomplete', q: string): Promise<Point | null> {
+  const host = kind === 'search' ? 'us1.locationiq.com' : 'api.locationiq.com';
+  const url =
+    `https://${host}/v1/${kind}?format=json&limit=1&countrycodes=pk` +
+    `&key=${encodeURIComponent(env('LOCATIONIQ_KEY'))}&q=${encodeURIComponent(q)}`;
+  const res = await fetch(url, { headers: UA });
+  if (res.status === 404) return null; // LocationIQ answers "not found" with 404
+  if (!res.ok) throw new Error(`locationiq ${res.status}`);
   const hit = ((await res.json()) as { lat: string; lon: string }[])[0];
   return hit ? { lat: Number(hit.lat), lng: Number(hit.lon) } : null;
 }

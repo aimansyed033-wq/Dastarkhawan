@@ -88,38 +88,7 @@ export function requestFood(request: FoodRequest | null): FoodPost | undefined {
   return findFood(request.foodId) ?? request.food;
 }
 
-/** Demo riders who "respond" to a request one after another. */
-export function demoRiders(fare: number): Rider[] {
-  return [
-    {
-      id: 'hamza',
-      name: 'Hamza A.',
-      initials: 'HA',
-      vehicle: 'Student',
-      rating: 4.9,
-      etaMin: 7,
-      fare: 0,
-      volunteer: true,
-    },
-    {
-      id: 'usman',
-      name: 'Usman R.',
-      initials: 'UR',
-      vehicle: 'Honda 125',
-      rating: 4.8,
-      etaMin: 4,
-      fare,
-      volunteer: false,
-    },
-    {
-      id: 'bilal',
-      name: 'Bilal K.',
-      initials: 'BK',
-      vehicle: 'Honda 70',
-      rating: 4.6,
-      etaMin: 2,
-      fare: fare + 30,
-      volunteer: false,
-    },
-  ];
+/** No made-up riders: in demo mode nobody answers a delivery request. */
+export function demoRiders(_fare: number): Rider[] {
+  return [];
 }

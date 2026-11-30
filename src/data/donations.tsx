@@ -133,35 +133,8 @@ function LocalDonationsProvider({ children }: { children: ReactNode }) {
       setPosts((all) => [post, ...all]);
       return post.id;
     },
-    seedRequests: (postId, smsPhone) =>
-      setPosts((all) =>
-        all.map((p) =>
-          p.id !== postId || p.requests.length
-            ? p
-            : {
-                ...p,
-                requests: [
-                  {
-                    id: `${postId}-a`,
-                    channel: 'app',
-                    area: { en: 'Ichhra', ur: 'اچھرہ' },
-                    servings: Math.min(4, p.servings),
-                    code: newCode(),
-                    status: 'new',
-                  },
-                  {
-                    id: `${postId}-s`,
-                    channel: 'sms',
-                    area: { en: 'Shadman', ur: 'شادمان' },
-                    servings: Math.min(3, Math.max(1, p.servings - 4)),
-                    phone: smsPhone,
-                    code: newCode(),
-                    status: 'new',
-                  },
-                ],
-              },
-        ),
-      ),
+    // No made-up requests: demo posts wait for real ones.
+    seedRequests: () => {},
     accept: async (postId, requestId) =>
       patchRequest(
         postId,

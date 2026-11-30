@@ -31,64 +31,8 @@ export type FoodPost = {
 /** Used when location permission is denied: Ichhra, Lahore. */
 export const FALLBACK_LOCATION: LatLng = { latitude: 31.5324, longitude: 74.3189 };
 
-export const FOOD_POSTS: FoodPost[] = [
-  {
-    id: 'biryani',
-    dish: { en: 'Chicken Biryani', ur: 'چکن بریانی' },
-    donor: { en: 'Shadman Marquee', ur: 'شادمان مارکی' },
-    area: { en: 'Shadman', ur: 'شادمان' },
-    servings: 40,
-    minutesLeft: 102,
-    cookedAt: '9:30 PM',
-    rating: 4.9,
-    verified: true,
-    veg: false,
-    tags: ['halal', 'mild', 'untouched', 'covered'],
-    offsetKm: { east: 0.5, north: 0.6 },
-  },
-  {
-    id: 'daal',
-    dish: { en: 'Daal Chawal + Roti', ur: 'دال چاول + روٹی' },
-    donor: { en: 'Home kitchen', ur: 'گھر کا کچن' },
-    area: { en: 'Ichhra', ur: 'اچھرہ' },
-    servings: 15,
-    minutesLeft: 130,
-    cookedAt: '8:45 PM',
-    rating: 4.7,
-    verified: true,
-    veg: true,
-    tags: ['halal', 'untouched'],
-    offsetKm: { east: -1.1, north: -0.8 },
-  },
-  {
-    id: 'qorma',
-    dish: { en: 'Qorma + Naan', ur: 'قورمہ + نان' },
-    donor: { en: 'Al-Noor Restaurant', ur: 'النور ریسٹورنٹ' },
-    area: { en: 'Model Town', ur: 'ماڈل ٹاؤن' },
-    servings: 25,
-    minutesLeft: 75,
-    cookedAt: '9:10 PM',
-    rating: 4.6,
-    verified: true,
-    veg: false,
-    tags: ['halal', 'covered'],
-    offsetKm: { east: 2.4, north: -3.1 },
-  },
-  {
-    id: 'zarda',
-    dish: { en: 'Zarda (sweet rice)', ur: 'زردہ' },
-    donor: { en: 'Gulberg Banquet', ur: 'گلبرگ بینکوئٹ' },
-    area: { en: 'Gulberg', ur: 'گلبرگ' },
-    servings: 30,
-    minutesLeft: 160,
-    cookedAt: '9:00 PM',
-    rating: 4.8,
-    verified: true,
-    veg: true,
-    tags: ['halal', 'untouched'],
-    offsetKm: { east: 5.2, north: 4.4 },
-  },
-];
+/** No made-up food: demo mode starts empty, and shows only what is posted on this phone. */
+export const FOOD_POSTS: FoodPost[] = [];
 
 /**
  * Food posted from this phone with "Share extra food" (demo: kept in memory).
