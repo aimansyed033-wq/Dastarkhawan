@@ -1,6 +1,6 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 
-import { ensureUserId, supabase } from '@/lib/supabase';
+import { backendOn, ensureUserId, supabase } from '@/lib/supabase';
 
 import { setRemotePosts, type FoodPost } from './food';
 
@@ -28,8 +28,14 @@ type FeedRow = {
 /** The latest database posts. Screens pass these to nearbyFood so they re-render on change. */
 const FeedContext = createContext<FoodPost[]>([]);
 
+type FeedStatus = { loading: boolean; refresh: () => Promise<void> };
+/** First load still running (for skeletons), and a way to fetch again now (pull to refresh). */
+const FeedStatusContext = createContext<FeedStatus>({ loading: false, refresh: async () => {} });
+
 export function FeedProvider({ children }: { children: ReactNode }) {
   const [posts, setPosts] = useState<FoodPost[]>([]);
+  const [loading, setLoading] = useState(backendOn);
+  const reload = useRef<() => Promise<void>>(async () => {});
 
   useEffect(() => {
     const client = supabase;
@@ -64,7 +70,9 @@ export function FeedProvider({ children }: { children: ReactNode }) {
       }));
       setRemotePosts(next); // for findFood on other screens
       setPosts(next);
+      setLoading(false);
     };
+    reload.current = load;
     const run = () => load().catch(() => {});
     run();
     const timer = setInterval(run, POLL_SECONDS * 1000);
@@ -74,10 +82,18 @@ export function FeedProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  return <FeedContext.Provider value={posts}>{children}</FeedContext.Provider>;
+  return (
+    <FeedStatusContext.Provider value={{ loading, refresh: () => reload.current().catch(() => {}) }}>
+      <FeedContext.Provider value={posts}>{children}</FeedContext.Provider>
+    </FeedStatusContext.Provider>
+  );
 }
 
 /** Food from the database, for screens that list food. */
 export function useFeedPosts() {
   return useContext(FeedContext);
+}
+
+export function useFeedStatus() {
+  return useContext(FeedStatusContext);
 }

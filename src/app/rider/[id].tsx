@@ -1,7 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Linking, StyleSheet, Text, View } from 'react-native';
+import { Linking, StyleSheet, Text, View } from 'react-native';
+
+import { CarSpinner } from '@/components/car-loader';
 
 import { FoodMap } from '@/components/food-map';
 import { PrimaryButton } from '@/components/primary-button';
@@ -58,7 +60,7 @@ type JobView = {
 export default function RiderJobScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { t, lang, text, row } = useLanguage();
-  const { coords } = useMyLocation();
+  const { coords } = useMyLocation({ live: true });
   const demo = id?.startsWith('job-') ? findJob(id) : undefined;
   const isRemote = !!id && !demo;
 
@@ -88,7 +90,9 @@ export default function RiderJobScreen() {
   if (loading) {
     return (
       <Screen title={t('jobTitle')}>
-        <ActivityIndicator color={Colors.ink} style={styles.loader} />
+        <View style={styles.loader}>
+          <CarSpinner size={120} />
+        </View>
       </Screen>
     );
   }

@@ -5,6 +5,7 @@ import { useDonations } from '@/data/donations';
 import { listOpenJobs } from '@/data/jobs-remote';
 import { useLanguage } from '@/i18n/language';
 import { askNotifyPermission, notify, notifyPref, notifySupported } from '@/lib/notify';
+import { registerPush } from '@/lib/push';
 import { backendOn, ensureUserId, supabase } from '@/lib/supabase';
 
 const POLL_MS = 15000;
@@ -35,6 +36,12 @@ export function NotificationWatcher() {
       .then((on) => (on ? askNotifyPermission() : false))
       .catch(() => {});
   }, [user]);
+
+  // Alerts while the app is closed: save this phone's push token for the account and its side.
+  useEffect(() => {
+    if (!backendOn || !user) return;
+    registerPush(role);
+  }, [user, role]);
 
   // Donor: new requests on their posts (the donations data already refreshes itself).
   const seenRequests = useRef<Set<string> | null>(null);

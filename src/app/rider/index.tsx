@@ -1,22 +1,31 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { Redirect, router } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { useAuth } from '@/auth/auth';
 import { PrimaryButton } from '@/components/primary-button';
-import { ProfileButton } from '@/components/profile-button';
+import { PullCord } from '@/components/pull-cord';
+import { AutoAccept } from '@/components/auto-accept';
+import { CarLoader, CarSpinner } from '@/components/car-loader';
+import { MenuButton } from '@/components/side-menu';
 import { RiderAvailable } from '@/components/rider-available';
+import { RiderEarnings } from '@/components/rider-earnings';
 import { Screen } from '@/components/screen';
 import { Chip, Stepper, Tag, shared } from '@/components/ui';
 import { Colors, Fonts, themed, Type } from '@/constants/brand';
-import { distanceKm } from '@/data/food';
+import { distanceKm, type LatLng } from '@/data/food';
 import { RIDER_JOBS, collectKey } from '@/data/jobs';
 import { listOpenJobs, myOffers, offerFare, takeJob, type FareOffer, type OpenJob } from '@/data/jobs-remote';
+import { loadHistory } from '@/data/history-remote';
+import { useMyLocation } from '@/data/location';
 import { useLanguage } from '@/i18n/language';
+import { notify } from '@/lib/notify';
 import { backendOn } from '@/lib/supabase';
 
 const POLL_SECONDS = 5;
+/** The car spins once when a rider first comes in (after logging in / opening the app). */
+let welcomed = false;
 
 /** One job card, the same for demo jobs and real ones from the database. */
 type JobCard = {
@@ -31,16 +40,25 @@ type JobCard = {
   payer: OpenJob['payer'];
   pickupAddress?: string;
   dropAddress?: string;
+  pickup?: LatLng;
 };
 
 // Rider home: delivery requests nearby, paid and volunteer.
 // With the database these are real requests that a donor has accepted; otherwise demo jobs.
+// New riders fill in the 4-step sign up (licence, CNIC…) before they see any job.
 export default function RiderJobsScreen() {
+  const { user } = useAuth();
+  if (user && !user.extras?.riderDocs) return <Redirect href="/rider-signup" />;
+  return <RiderJobs />;
+}
+
+function RiderJobs() {
   const { t, lang, text, row } = useLanguage();
   const { user } = useAuth();
   const [freeOnly, setFreeOnly] = useState(false);
   const [remote, setRemote] = useState<OpenJob[]>([]);
   const [loading, setLoading] = useState(backendOn);
+  const [intro, setIntro] = useState(() => !welcomed);
   const [taking, setTaking] = useState<string>();
   const [message, setMessage] = useState<'taken' | 'network'>();
   // inDrive-style: the rider may name their own fare instead of the offered one.
@@ -49,10 +67,13 @@ export default function RiderJobsScreen() {
   const [offerValue, setOfferValue] = useState(0);
   const [sendingOffer, setSendingOffer] = useState(false);
   const opened = useRef(false);
+  const { coords } = useMyLocation({ live: true });
+  // Jobs auto-accept already tried (taken by someone else, etc.): not tried again.
+  const autoTried = useRef(new Set<string>());
 
-  useEffect(() => {
+  const load = useCallback(() => {
     if (!backendOn) return;
-    const load = () => {
+    {
       listOpenJobs()
         .then(setRemote)
         .catch(() => {})
@@ -68,11 +89,15 @@ export default function RiderJobsScreen() {
           }
         })
         .catch(() => {});
-    };
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!backendOn) return;
     load();
     const timer = setInterval(load, POLL_SECONDS * 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [load]);
 
   const cards: JobCard[] = backendOn
     ? remote.map((j) => ({
@@ -87,6 +112,7 @@ export default function RiderJobsScreen() {
         payer: j.payer,
         pickupAddress: j.pickupAddress,
         dropAddress: j.dropAddress,
+        pickup: j.pickup,
       }))
     : RIDER_JOBS.map((j) => ({
         id: j.id,
@@ -141,10 +167,51 @@ export default function RiderJobsScreen() {
     }
   };
 
+  // Auto-accept: the first new job whose pickup is close enough is taken by itself.
+  const autoKm = user?.extras?.riderAutoKm ?? 0;
+  const jobIds = jobs.map((j) => j.id).join();
+  useEffect(() => {
+    if (!autoKm || !backendOn || onBreak || taking || opened.current) return;
+    const pick = jobs.find((j) => !autoTried.current.has(j.id) && j.pickup && distanceKm(coords, j.pickup) <= autoKm);
+    if (!pick) return;
+    autoTried.current.add(pick.id);
+    const km = Math.round(distanceKm(coords, pick.pickup!) * 10) / 10;
+    Promise.resolve().then(async () => {
+      // Already on a delivery: don't take a second one.
+      const history = await loadHistory('delivered').catch(() => []);
+      if (history.some((h) => h.status === 'accepted')) return;
+      notify(t('autoTookTitle'), t('autoTookBody', { dish: pick.dish, km }));
+      await accept(pick);
+    });
+    // Only when the list of jobs or the setting changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jobIds, autoKm, onBreak]);
+
   return (
     // Home for rider accounts; donors volunteering arrive from their profile and get a back button.
-    <Screen brand back={user?.role !== 'rider'} right={user?.role === 'rider' ? <ProfileButton /> : undefined}>
+    <Screen
+      place
+      back={false}
+      onRefresh={load}
+      // Donors in rider mode get the same menu, with "Donor mode" to switch back.
+      right={<MenuButton riderMode={user?.role !== 'rider'} />}>
+      <CarLoader
+        visible={intro}
+        onDone={() => {
+          welcomed = true;
+          setIntro(false);
+        }}
+      />
       <RiderAvailable />
+      {/* Under the switch: today's earnings, with the dark-mode cord on the right (same length
+          as the donor's). */}
+      <View style={[styles.topRow, row]}>
+        <View style={styles.topLeft}>
+          <RiderEarnings />
+        </View>
+        <PullCord length={78} />
+      </View>
+      <AutoAccept kind="rider" />
       {onBreak ? <Text style={[styles.sub, text]}>{t('onBreak')}</Text> : null}
       <View style={[styles.chips, row]}>
         <Chip label={t('allJobs')} selected={!freeOnly} onPress={() => setFreeOnly(false)} />
@@ -155,6 +222,11 @@ export default function RiderJobsScreen() {
         <Text style={[styles.error, text]}>{message === 'taken' ? t('jobTaken') : t('errNetwork')}</Text>
       ) : null}
 
+      {loading && !onBreak ? (
+        <View style={styles.spinner}>
+          <CarSpinner size={110} />
+        </View>
+      ) : null}
       {jobs.length === 0 && !loading && !onBreak ? <Text style={[styles.sub, text]}>{t('noJobs')}</Text> : null}
 
       {jobs.map((job) => {
@@ -231,6 +303,9 @@ export default function RiderJobsScreen() {
 
 const styles = themed(() =>
   StyleSheet.create({
+    spinner: { alignItems: 'center', paddingVertical: 12 },
+    topRow: { alignItems: 'flex-start', gap: 4 },
+    topLeft: { flex: 1, gap: 14 },
     chips: { gap: 8, flexWrap: 'wrap' },
     count: { fontFamily: Fonts.bold, fontSize: Type.body, color: Colors.muted },
     sub: { fontFamily: Fonts.regular, fontSize: Type.body, color: Colors.muted },

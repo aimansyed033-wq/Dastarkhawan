@@ -1,33 +1,70 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ProfileButton } from '@/components/profile-button';
+import { SearchBar } from '@/components/hub-search';
+import { MenuButton } from '@/components/side-menu';
+import { MyPlace } from '@/components/my-place';
+import { NearBell } from '@/components/near-bell';
+import { PullCord } from '@/components/pull-cord';
+import { SkeletonList } from '@/components/skeleton';
 import { FoodMap } from '@/components/food-map';
 import { Chip, Tag, shared } from '@/components/ui';
 import { Colors, Fonts, Radius, themed, Type } from '@/constants/brand';
 import { RADII_KM, formatMinutes, nearbyFood, positionOf, type Radius as Km } from '@/data/food';
-import { useFeedPosts } from '@/data/feed';
+import { useFeedPosts, useFeedStatus } from '@/data/feed';
 import { useMyLocation } from '@/data/location';
 import { useLanguage } from '@/i18n/language';
+import { NEAR_KM, ringNearBell, useNearAlerts } from '@/lib/near-alerts';
+import { notify } from '@/lib/notify';
 
 // inDrive-style "Food near you": map on top, closest food first in a sheet below.
 export default function NeedyScreen() {
   const { t, lang, text, row } = useLanguage();
-  const { coords, status } = useMyLocation();
+  const { coords } = useMyLocation();
   const [radius, setRadius] = useState<Km>(2);
   // Food from the database (empty in demo mode).
   const remote = useFeedPosts();
+  const { loading, refresh } = useFeedStatus();
+  const [refreshing, setRefreshing] = useState(false);
+  const pull = async () => {
+    setRefreshing(true);
+    await refresh();
+    setRefreshing(false);
+  };
   const { items, usedRadius, widened } = nearbyFood(coords, radius, remote);
+
+  // The bell: when it's on and new food appears within NEAR_KM, it jingles and an alert shows.
+  const bellOn = useNearAlerts();
+  const near = nearbyFood(coords, 10, remote).items.filter((x) => x.km <= NEAR_KM);
+  const nearIds = near.map((x) => x.post.id).join();
+  const seenNear = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const ids = nearIds ? nearIds.split(',') : [];
+    if (!seenNear.current) {
+      seenNear.current = new Set(ids);
+      return;
+    }
+    const known = seenNear.current;
+    const fresh = ids.filter((id) => !known.has(id));
+    fresh.forEach((id) => known.add(id));
+    if (!bellOn || !fresh.length) return;
+    const first = near.find((x) => x.post.id === fresh[0]);
+    ringNearBell();
+    if (first) notify(t('nearFoodTitle'), t('nearFoodBody', { dish: first.post.dish[lang], km: first.km.toFixed(1) }));
+    // Only when the set of nearby food changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nearIds]);
 
   const pins = items.map(({ post }) => ({
     id: post.id,
     coord: positionOf(post, coords),
     label: String(post.servings),
     highlight: post.id === items[0]?.post.id,
+    minutesLeft: post.minutesLeft,
   }));
 
   return (
@@ -42,13 +79,12 @@ export default function NeedyScreen() {
         />
         <SafeAreaView edges={['top']} style={styles.topBar}>
           <View style={[styles.topRow, row]}>
-            <ProfileButton />
             <View style={[styles.locPill, row]}>
-              <Ionicons name="navigate" size={16} color="#2563EB" />
-              <Text style={[styles.locText, text]} numberOfLines={1}>
-                {status === 'loading' ? t('locating') : status === 'fallback' ? t('fallbackLoc') : t('myLocation')}
-              </Text>
+              <MyPlace compact />
             </View>
+            <NearBell />
+            <MenuButton />
+            <PullCord length={78} />
           </View>
         </SafeAreaView>
       </View>
@@ -59,18 +95,26 @@ export default function NeedyScreen() {
           <Text style={[styles.title, text]}>{t('needyTitle')}</Text>
           <Text style={styles.count}>{t('availableNow', { n: items.length })}</Text>
         </View>
+        <SearchBar kind="food" />
         <View style={[styles.chips, row]}>
           {RADII_KM.map((r) => (
             <Chip key={r} label={t('withinKm', { km: r })} selected={radius === r} onPress={() => setRadius(r)} />
           ))}
         </View>
-        {!items.length ? (
+        {loading && !items.length ? null : !items.length ? (
           <Text style={[styles.note, text]}>{t('noFoodNear')}</Text>
         ) : widened ? (
           <Text style={[styles.note, text]}>{t('widened', { from: radius, to: usedRadius })}</Text>
         ) : null}
 
-        <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
+        <ScrollView
+          contentContainerStyle={styles.list}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={pull} tintColor={Colors.ink} colors={[Colors.primary]} />
+          }>
+          {/* First load: grey cards where the food will appear. */}
+          {loading && !items.length ? <SkeletonList /> : null}
           {items.map(({ post, km }, i) => (
             <Pressable
               key={post.id}
@@ -119,7 +163,7 @@ const styles = themed(() =>
     root: { flex: 1, backgroundColor: Colors.bg },
     mapArea: { height: '46%' },
     topBar: { position: 'absolute', left: 0, right: 0, top: 0 },
-    topRow: { alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 8 },
+    topRow: { alignItems: 'flex-start', gap: 10, paddingHorizontal: 16, paddingTop: 8 },
     locPill: {
       flex: 1,
       height: 44,

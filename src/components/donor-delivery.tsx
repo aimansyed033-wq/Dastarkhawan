@@ -35,9 +35,11 @@ export function PayerNote({ request }: { request: ClaimRequest }) {
         ? t('payerAskDonor', { fare })
         : payer === 'split'
           ? t('payerAskSplit', { fare, half: Math.round(fare / 2) })
-          : t('payerReceiver', { fare });
+          : payer === 'fund'
+            ? t('payerFund', { fare })
+            : t('payerReceiver', { fare });
 
-  const change = async (next: 'donor' | 'me') => {
+  const change = async (next: 'donor' | 'me' | 'fund') => {
     setBusy(true);
     setFailed(false);
     try {
@@ -55,7 +57,11 @@ export function PayerNote({ request }: { request: ClaimRequest }) {
       <View style={styles.flex}>
         <Text style={[styles.text, text]}>{message}</Text>
         {failed ? <Text style={[styles.error, text]}>{t('errNetwork')}</Text> : null}
-        {mode === 'remote' && fare > 0 && payer !== 'me' ? (
+        {mode === 'remote' && fare > 0 && payer !== 'fund' ? (
+          // Only the donor can use the ride fund: the family who can't pay asks, the donor decides.
+          <PrimaryButton label={t('payerUseFund')} loading={busy} onPress={() => change('fund')} />
+        ) : null}
+        {mode === 'remote' && fare > 0 && payer !== 'me' && payer !== 'fund' ? (
           <PrimaryButton label={t('payerWontPay')} variant="outline" loading={busy} onPress={() => change('me')} />
         ) : null}
       </View>

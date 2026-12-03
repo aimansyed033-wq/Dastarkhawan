@@ -29,7 +29,7 @@ function lerp(a: LatLng, b: LatLng, f: number): LatLng {
 
 export default function TrackingScreen() {
   const { t, lang, text, row } = useLanguage();
-  const { coords } = useMyLocation();
+  const { coords } = useMyLocation({ live: true });
   const { request, update } = useFoodRequest();
   const [stageIndex, setStageIndex] = useState(0);
   const post = requestFood(request);

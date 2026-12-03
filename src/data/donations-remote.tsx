@@ -47,8 +47,9 @@ type RequestRow = {
   stage: ClaimRequest['stage'] | null;
   rider_name: string | null;
   fare: number | null;
-  payer: 'donor' | 'me' | 'split' | null;
+  payer: 'donor' | 'me' | 'split' | 'fund' | null;
   declined_payer?: 'donor' | 'split' | null;
+  near_km?: number | null;
 };
 
 function db() {
@@ -60,7 +61,9 @@ function db() {
 /** Requests for these posts. Falls back to the older columns until fix-007 is run. */
 async function loadRequests(ids: string[]) {
   const query = (cols: string) => db().from('claim_requests').select(cols).in('post_id', ids).order('created_at');
-  const res = await query(`${REQUEST_COLUMNS}, declined_payer`);
+  // Newest columns first (near_km: fix-016, declined_payer: fix-007), older sets if not run yet.
+  let res = await query(`${REQUEST_COLUMNS}, declined_payer, near_km`);
+  if (res.error) res = await query(`${REQUEST_COLUMNS}, declined_payer`);
   return check(res.error ? await query(REQUEST_COLUMNS) : res);
 }
 
@@ -71,6 +74,7 @@ function check<T extends { error: unknown }>(res: T): T {
 
 export function RemoteDonationsProvider({ children }: { children: ReactNode }) {
   const [posts, setPosts] = useState<DonorPost[]>([]);
+  const [loading, setLoading] = useState(true);
   // Exact addresses, fetched once per post (the address column is not readable directly).
   const [addresses] = useState(() => new Map<string, string>());
 
@@ -128,6 +132,7 @@ export function RemoteDonationsProvider({ children }: { children: ReactNode }) {
               fare: r.fare ?? undefined,
               payer: r.payer ?? undefined,
               declinedPayer: r.declined_payer ?? undefined,
+              km: r.near_km ?? undefined,
             })),
         };
       }),
@@ -135,7 +140,10 @@ export function RemoteDonationsProvider({ children }: { children: ReactNode }) {
   }, [addresses]);
 
   useEffect(() => {
-    const run = () => refresh().catch(() => {});
+    const run = () =>
+      refresh()
+        .catch(() => {})
+        .finally(() => setLoading(false));
     run();
     const timer = setInterval(run, POLL_SECONDS * 1000);
     return () => clearInterval(timer);
@@ -149,6 +157,8 @@ export function RemoteDonationsProvider({ children }: { children: ReactNode }) {
   const value: DonationsValue = {
     mode: 'remote',
     posts,
+    loading,
+    reload: () => refresh().catch(() => {}),
     deletePost: async (postId) => {
       check(await db().from('food_posts').delete().eq('id', postId));
       setPosts((all) => all.filter((p) => p.id !== postId));

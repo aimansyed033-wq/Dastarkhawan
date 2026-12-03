@@ -1,17 +1,19 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Redirect, router } from 'expo-router';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ROLE_HOME, normalizePkPhone, useAuth } from '@/auth/auth';
 import { GoogleButton } from '@/components/google-button';
+import { MatSplash } from '@/components/mat-intro';
 import { OrLine, PhoneButton } from '@/components/phone-auth';
 import { PrimaryButton } from '@/components/primary-button';
 import { SwitchLink } from '@/components/switch-link';
 import { TextField } from '@/components/text-field';
 import { Colors, Fonts, Radius, themed, Type } from '@/constants/brand';
 import { useLanguage } from '@/i18n/language';
+import { useOnboarded } from '@/lib/onboarding';
 
 // First screen = sign up (the user's layout, 2026-11-25, like inDrive): name → headline →
 // "Create your account" → Continue with Google / or / Continue with phone number → SMS link →
@@ -19,6 +21,9 @@ import { useLanguage } from '@/i18n/language';
 // After Google: "Confirm your information" (name and email filled in, mobile asked) → pick a side.
 // Demo mode (no backend) types name + mobile here instead, with a dummy code.
 // Logged in: go straight to that account's own side of the app.
+/** The mat opening plays once each time the app starts. */
+let splashShown = false;
+
 export default function WelcomeScreen() {
   const { lang, setLang, t, isUrdu } = useLanguage();
   const { user, ready, startSignUp, mode, signInWithGoogle } = useAuth();
@@ -28,8 +33,18 @@ export default function WelcomeScreen() {
   const [nameError, setNameError] = useState('');
   const [phoneError, setPhoneError] = useState('');
   const [busy, setBusy] = useState(false);
+  const onboarded = useOnboarded();
+  // App start: the dastarkhwan opens on dark green first, then the app carries on as usual.
+  const [splash, setSplash] = useState(() => !splashShown);
+  const endSplash = useCallback(() => {
+    splashShown = true;
+    setSplash(false);
+  }, []);
 
-  if (!ready) return null;
+  if (splash) return <MatSplash onDone={endSplash} />;
+  if (!ready || onboarded === undefined) return null;
+  // First launch on this phone: the swipe-through "how it works" comes first.
+  if (!user && !onboarded) return <Redirect href="/onboarding" />;
   if (user) {
     if (!user.phone || !user.name) return <Redirect href="/confirm-profile" />;
     return <Redirect href={user.role ? ROLE_HOME[user.role] : '/role'} />;
@@ -85,6 +100,7 @@ export default function WelcomeScreen() {
         </View>
 
         <View style={styles.hero}>
+          {/* A dastarkhwan unrolls and the name appears on it. */}
           {/* The name itself is the logo, written in a script font. Urdu has no script
               version of this font, so Urdu shows the name in bold Urdu text. */}
           <Text style={[styles.brandName, isUrdu && styles.brandNameUrdu]} numberOfLines={1} adjustsFontSizeToFit>
@@ -195,6 +211,7 @@ const styles = themed(() =>
       color: Colors.muted,
     },
     langTextActive: { color: Colors.onDark },
+    // Name pushed down a little from the top; headline sits right under it.
     // Name pushed down a little from the top; headline sits right under it.
     hero: { alignItems: 'center', gap: 0, marginTop: 28 },
     brandName: {

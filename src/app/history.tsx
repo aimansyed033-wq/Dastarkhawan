@@ -1,10 +1,13 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Image } from 'expo-image';
 import { Redirect } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useAuth } from '@/auth/auth';
+import { CenterPopup } from '@/components/center-popup';
+import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
 import { Tag, shared } from '@/components/ui';
 import { Colors, Fonts, Radius, themed, Type } from '@/constants/brand';
@@ -36,6 +39,16 @@ export default function HistoryScreen() {
   const [items, setItems] = useState<HistoryItem[]>([]);
   const [loading, setLoading] = useState(role !== 'donor' && backendOn);
   const [failed, setFailed] = useState(false);
+  // Deleted from this list (on this phone). The food, requests and the other person's records stay.
+  const [hidden, setHidden] = useState<string[]>([]);
+  const [confirm, setConfirm] = useState<string | 'all'>();
+  const hiddenKey = `dastarkhawan.history.hidden.${role ?? 'none'}`;
+
+  useEffect(() => {
+    AsyncStorage.getItem(hiddenKey)
+      .then((v) => setHidden(v ? JSON.parse(v) : []))
+      .catch(() => {});
+  }, [hiddenKey]);
 
   useEffect(() => {
     if (role === 'donor' || !role || !backendOn) return;
@@ -47,7 +60,7 @@ export default function HistoryScreen() {
 
   if (!user) return <Redirect href="/" />;
 
-  const rows: Row[] =
+  const allRows: Row[] =
     role === 'donor'
       ? posts
           .filter((p) => p.remaining === 0 || p.minutesLeft <= 0)
@@ -88,6 +101,15 @@ export default function HistoryScreen() {
             };
           });
 
+  const rows = allRows.filter((r) => !hidden.includes(r.id));
+
+  const remove = () => {
+    const next = confirm === 'all' ? [...hidden, ...rows.map((r) => r.id)] : confirm ? [...hidden, confirm] : hidden;
+    setHidden(next);
+    AsyncStorage.setItem(hiddenKey, JSON.stringify(next)).catch(() => {});
+    setConfirm(undefined);
+  };
+
   const date = (ms: number) =>
     new Date(ms).toLocaleString(lang === 'ur' ? 'ur-PK' : 'en-GB', {
       day: 'numeric',
@@ -97,7 +119,13 @@ export default function HistoryScreen() {
     });
 
   return (
-    <Screen title={t('historyTitle')}>
+    <Screen
+      title={t('historyTitle')}
+      footer={
+        rows.length ? (
+          <PrimaryButton label={t('histClearAll')} variant="outline" onPress={() => setConfirm('all')} />
+        ) : undefined
+      }>
       <Text style={[styles.sub, text]}>
         {role === 'donor' ? t('histIntroDonor') : role === 'rider' ? t('histIntroRider') : t('histIntroReceiver')}
       </Text>
@@ -128,8 +156,26 @@ export default function HistoryScreen() {
               <Text style={styles.date}>{date(r.when)}</Text>
             </View>
           </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('histDelete')}
+            hitSlop={10}
+            onPress={() => setConfirm(r.id)}
+            style={({ pressed }) => [styles.trash, pressed && { opacity: 0.6 }]}>
+            <Ionicons name="trash-outline" size={18} color={Colors.danger} />
+          </Pressable>
         </View>
       ))}
+
+      <CenterPopup
+        visible={!!confirm}
+        icon="trash-outline"
+        title={confirm === 'all' ? t('histClearAllQ') : t('histDeleteQ')}
+        message={t('histDeleteNote')}
+        onClose={() => setConfirm(undefined)}>
+        <PrimaryButton label={t('histDelete')} onPress={remove} />
+        <PrimaryButton label={t('cancelLabel')} variant="outline" onPress={() => setConfirm(undefined)} />
+      </CenterPopup>
     </Screen>
   );
 }
@@ -144,6 +190,7 @@ const styles = themed(() =>
     title: { fontFamily: Fonts.extrabold, fontSize: Type.title, color: Colors.ink },
     sub: { fontFamily: Fonts.regular, fontSize: Type.body, lineHeight: 18, color: Colors.muted },
     meta: { alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+    trash: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
     date: { fontFamily: Fonts.semibold, fontSize: 12, color: Colors.muted },
   }),
 );

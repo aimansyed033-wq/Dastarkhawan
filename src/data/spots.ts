@@ -166,6 +166,17 @@ export async function acceptSpotOffer(postId: string): Promise<string> {
   return String(data);
 }
 
+/** Spot accepts and a rider brings the food to the spot's address (fix-012). */
+export async function acceptSpotOfferRider(
+  postId: string,
+  payer: 'donor' | 'me',
+  fare: number,
+): Promise<string> {
+  const { data, error } = await db().rpc('accept_spot_offer_rider', { post: postId, new_payer: payer, new_fare: fare });
+  if (error) throw error;
+  return String(data);
+}
+
 export async function declineSpotOffer(postId: string): Promise<void> {
   const { error } = await db().rpc('decline_spot_offer', { post: postId });
   if (error) throw error;
@@ -180,6 +191,10 @@ export type SpotPickup = {
   address?: string;
   code?: string;
   photoUrl?: string;
+  /** A rider brings it: open (looking) → assigned → picked → arrived. */
+  delivery?: boolean;
+  stage?: 'open' | 'assigned' | 'picked' | 'arrived';
+  riderName?: string;
 };
 
 /** Spot: food it accepted — where to collect it and the code to tell the donor. */
@@ -189,7 +204,7 @@ export async function spotPickups(): Promise<SpotPickup[]> {
   if (!uid) return [];
   const { data, error } = await db()
     .from('claim_requests')
-    .select('id, post_id, servings, status, food_posts(dish, donor_name, photo_url)')
+    .select('id, post_id, servings, status, mode, stage, rider_name, food_posts(dish, donor_name, photo_url)')
     .eq('requester_id', uid)
     .eq('channel', 'spot')
     .in('status', ['accepted', 'done'])
@@ -201,17 +216,24 @@ export async function spotPickups(): Promise<SpotPickup[]> {
     post_id: string;
     servings: number;
     status: 'accepted' | 'done';
+    mode: 'pickup' | 'delivery' | null;
+    stage: SpotPickup['stage'] | null;
+    rider_name: string | null;
     food_posts: { dish: string; donor_name: string; photo_url: string | null } | null;
   };
   const rows = (data ?? []) as unknown as Row[];
   return Promise.all(
     rows.map(async (r) => {
       const open = r.status === 'accepted';
+      const delivery = r.mode === 'delivery';
       const [address, code] = open
         ? await Promise.all([
-            db()
-              .rpc('get_post_address', { post: r.post_id })
-              .then((x) => (typeof x.data === 'string' ? x.data : undefined)),
+            // A rider collects it, so the spot only needs the code (for the rider at its door).
+            delivery
+              ? Promise.resolve(undefined)
+              : db()
+                  .rpc('get_post_address', { post: r.post_id })
+                  .then((x) => (typeof x.data === 'string' ? x.data : undefined)),
             db()
               .rpc('get_request_code', { req: r.id })
               .then((x) => (x.data != null ? String(x.data) : undefined)),
@@ -226,6 +248,9 @@ export async function spotPickups(): Promise<SpotPickup[]> {
         address,
         code,
         photoUrl: r.food_posts?.photo_url ?? undefined,
+        delivery,
+        stage: r.stage ?? undefined,
+        riderName: r.rider_name ?? undefined,
       };
     }),
   );

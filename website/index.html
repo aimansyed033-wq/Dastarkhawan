@@ -1,0 +1,766 @@
+<title>Dastarkhawan</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Dastarkhawan connects extra food with families nearby, by app or by a plain SMS.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grand+Hotel&family=Manrope:wght@400;500;600;700;800&family=Noto+Nastaliq+Urdu:wght@400;600&display=swap">
+<style>
+/* Layout: one long scroll that follows a plate of food, from a dastarkhwan unrolling on dark
+   green, through the four sides of the app, to the keypad-phone SMS and how riders get paid. */
+:root {
+  --green: #2F5D46;      /* the app's main green */
+  --green-deep: #1D3B2C;
+  --cream: #F3EDE0;      /* the app's light page */
+  --paper: #FBF8F1;      /* cards */
+  --sand: #D8CBB0;
+  --ink: #23382D;
+  --muted: #5B6B60;
+  --line: #E1D8C5;
+  --turq: #2F8C8A;       /* the dastarkhwan's border */
+  --orange: #D9874A;
+  --on-green: #F3EDE0;
+  --on-green-muted: #C9D8CE;
+  --bg: var(--cream);
+  --surface: var(--paper);
+  --font-script: "Grand Hotel", "Brush Script MT", cursive;
+  --font-body: "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-urdu: "Noto Nastaliq Urdu", "Jameel Noori Nastaleeq", serif;
+  --radius: 20px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111915; --surface: #1A2620; --ink: #ECE5D4; --muted: #A9B8AE; --line: #2B3A32;
+    --cream: #1A2620; --paper: #1F2C25; --sand: #2B3A32; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111915; --surface: #1A2620; --ink: #ECE5D4; --muted: #A9B8AE; --line: #2B3A32;
+  --cream: #1A2620; --paper: #1F2C25; --sand: #2B3A32; color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 400 17px/1.65 var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3 { text-wrap: balance; margin: 0; line-height: 1.15; }
+h2 { font-size: clamp(30px, 5vw, 46px); font-weight: 800; letter-spacing: -0.02em; }
+h3 { font-size: 21px; font-weight: 800; letter-spacing: -0.01em; }
+p { margin: 0; }
+a { color: inherit; }
+:focus-visible { outline: 3px solid var(--orange); outline-offset: 3px; border-radius: 6px; }
+.wrap {
+  width: 100%; max-width: 1120px; margin: 0 auto;
+  padding-left: max(20px, env(safe-area-inset-left, 0px));
+  padding-right: max(20px, env(safe-area-inset-right, 0px));
+}
+.eyebrow {
+  font-size: 13px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--turq);
+}
+.lead { font-size: 19px; color: var(--muted); max-width: 60ch; }
+section { padding-block: clamp(72px, 10vw, 128px); }
+
+/* ── Hero: dark green, the cloth unrolls ── */
+.hero {
+  background: var(--green); color: var(--on-green);
+  margin-top: calc(-1 * env(safe-area-inset-top, 0px));
+  padding-top: calc(env(safe-area-inset-top, 0px) + 28px);
+  padding-bottom: clamp(56px, 8vw, 96px);
+  overflow: hidden;
+}
+.nav { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.nav .mark { font-family: var(--font-script); font-size: 30px; color: var(--on-green); text-decoration: none; }
+.nav a.pill {
+  font-size: 14px; font-weight: 700; text-decoration: none; color: var(--green-deep);
+  background: var(--on-green); padding: 10px 18px; border-radius: 999px;
+}
+.mat-stage { display: grid; place-items: center; margin-top: clamp(40px, 7vw, 72px); }
+.mat { position: relative; width: min(100%, 640px); aspect-ratio: 640 / 380; }
+.mat svg { position: absolute; inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 18px 28px rgba(0,0,0,.35)); }
+.mat .cloth { transform-origin: 50% 50%; animation: unroll 1.2s cubic-bezier(.2,.8,.2,1) .25s both; }
+.mat .roll { animation: rollAway 1.2s cubic-bezier(.2,.8,.2,1) .25s both; }
+.mat .roll.left { --dir: -1; }
+.mat .roll.right { --dir: 1; }
+.mat .name {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  font-family: var(--font-script); font-size: clamp(40px, 9.5vw, 84px); color: var(--green-deep);
+  animation: nameIn .7s ease-out 1.25s both; pointer-events: none;
+}
+@keyframes unroll { from { transform: scaleX(.03); } to { transform: scaleX(1); } }
+@keyframes rollAway {
+  0% { transform: translateX(0); opacity: 1; }
+  85% { opacity: 1; }
+  100% { transform: translateX(calc(var(--dir) * 50%)); opacity: 0; }
+}
+@keyframes nameIn { from { opacity: 0; transform: translateY(10px) scale(.95); } to { opacity: 1; transform: none; } }
+.hero-copy { text-align: center; display: grid; gap: 18px; justify-items: center; margin-top: 40px; }
+.hero-copy h1 { font-size: clamp(30px, 5.4vw, 52px); font-weight: 800; letter-spacing: -0.02em; max-width: 20ch; }
+.hero-copy p { color: var(--on-green-muted); font-size: 19px; max-width: 54ch; }
+.cta-row { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 6px; }
+.btn {
+  display: inline-flex; align-items: center; gap: 8px; padding: 14px 22px; border-radius: 16px;
+  font: 800 15px var(--font-body); text-decoration: none; border: 0; cursor: pointer;
+}
+.btn.light { background: var(--on-green); color: var(--green-deep); }
+.btn.ghost { background: transparent; color: var(--on-green); box-shadow: inset 0 0 0 1.5px rgba(243,237,224,.5); }
+.btn.green { background: var(--green); color: #fff; }
+
+/* ── The problem ── */
+.problem { display: grid; grid-template-columns: 1.1fr 1fr; gap: clamp(32px, 6vw, 80px); align-items: center; }
+.stats { display: grid; gap: 14px; }
+.stat {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 22px 24px; display: grid; gap: 4px;
+}
+.stat b { font-size: clamp(36px, 6vw, 54px); font-weight: 800; color: var(--green); letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+:root[data-theme="dark"] .stat b { color: #7FB79A; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .stat b { color: #7FB79A; } }
+.stat span { color: var(--muted); font-size: 15px; }
+
+/* ── A plate's journey (sticky scroll) ── */
+.journey { background: var(--surface); border-block: 1px solid var(--line); }
+.journey-head { display: grid; gap: 14px; margin-bottom: 44px; }
+.track { position: relative; }
+.track-line { position: absolute; left: 27px; top: 10px; bottom: 10px; width: 3px; background: var(--line); border-radius: 2px; }
+.track-fill { position: absolute; left: 27px; top: 10px; width: 3px; height: 0; background: var(--turq); border-radius: 2px; }
+.plate {
+  position: absolute; left: 10px; top: 0; width: 38px; height: 38px; border-radius: 50%;
+  background: #fff; box-shadow: 0 4px 12px rgba(0,0,0,.18), inset 0 0 0 5px #F1EBDD;
+  display: grid; place-items: center; transition: top .15s linear; z-index: 2;
+}
+.plate::after { content: ""; width: 16px; height: 16px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #E9B467, #C8743A); }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 34px; }
+.step { position: relative; padding-left: 78px; display: grid; gap: 6px; min-height: 64px; }
+.step .num {
+  position: absolute; left: 12px; top: 0; width: 34px; height: 34px; border-radius: 50%;
+  display: grid; place-items: center; font: 800 14px var(--font-body);
+  background: var(--bg); border: 2px solid var(--line); color: var(--muted);
+  transition: background .3s, border-color .3s, color .3s;
+}
+.step.on .num { background: var(--turq); border-color: var(--turq); color: #fff; }
+.step p { color: var(--muted); max-width: 58ch; }
+.step .who { font-size: 12px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--orange); }
+
+/* ── Four sides with phone mockups ── */
+.sides-head { display: grid; gap: 14px; margin-bottom: 56px; }
+.side { display: grid; grid-template-columns: 300px 1fr; gap: clamp(28px, 6vw, 72px); align-items: center; }
+.side + .side { margin-top: clamp(64px, 9vw, 110px); }
+.side:nth-of-type(even) { grid-template-columns: 1fr 300px; }
+.side:nth-of-type(even) .phone-col { order: 2; }
+.side-copy { display: grid; gap: 14px; min-width: 0; }
+.side-copy ul { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.side-copy li { padding-left: 26px; position: relative; color: var(--muted); }
+.side-copy li::before { content: ""; position: absolute; left: 4px; top: .62em; width: 9px; height: 9px; border-radius: 50%; background: var(--turq); }
+.side-copy li b { color: var(--ink); font-weight: 700; }
+.role-tag { display: inline-flex; align-items: center; gap: 8px; font-weight: 800; font-size: 14px; color: var(--green); }
+:root[data-theme="dark"] .role-tag { color: #7FB79A; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .role-tag { color: #7FB79A; } }
+
+.phone-col { display: grid; place-items: center; }
+.phone {
+  width: 268px; height: 540px; border-radius: 40px; background: #16241D; padding: 10px;
+  box-shadow: 0 30px 60px -20px rgba(20,40,30,.45);
+}
+.screen {
+  position: relative; width: 100%; height: 100%; border-radius: 31px; overflow: hidden;
+  background: #F3EDE0; color: #23382D; font-size: 11px; line-height: 1.4;
+  display: flex; flex-direction: column; gap: 8px; padding: 30px 12px 12px;
+}
+.screen::before { content: ""; position: absolute; top: 9px; left: 50%; width: 70px; height: 6px; margin-left: -35px; border-radius: 4px; background: #16241D; }
+.ui-top { display: flex; align-items: center; gap: 7px; }
+.ui-pin { width: 26px; height: 26px; border-radius: 50%; background: #2F5D46; display: grid; place-items: center; flex: none; }
+.ui-pin::after { content: ""; width: 8px; height: 8px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: #fff; }
+.ui-place { flex: 1; min-width: 0; }
+.ui-place small { display: block; color: #5B6B60; font-size: 9px; }
+.ui-place b { font-size: 11px; }
+.ui-menu { width: 26px; height: 26px; border-radius: 9px; border: 1px solid #E1D8C5; background: #FBF8F1; display: grid; place-items: center; }
+.ui-menu::after { content: ""; width: 11px; height: 7px; border-block: 1.5px solid #23382D; box-shadow: inset 0 2.5px 0 -1px #FBF8F1, inset 0 3.5px 0 0 #23382D; }
+.ui-card { background: #FBF8F1; border: 1px solid #E1D8C5; border-radius: 13px; padding: 9px; }
+.ui-row { display: flex; align-items: center; gap: 8px; }
+.ui-thumb { width: 34px; height: 34px; border-radius: 9px; background: #D8CBB0; flex: none; display: grid; place-items: center; font-size: 15px; }
+.ui-muted { color: #5B6B60; font-size: 9.5px; }
+.ui-btn { background: #2F5D46; color: #fff; border-radius: 10px; text-align: center; font-weight: 800; padding: 8px; font-size: 10.5px; }
+.ui-btn.out { background: transparent; color: #23382D; border: 1px solid #23382D; }
+.ui-tag { display: inline-block; font-size: 8.5px; font-weight: 800; padding: 2px 7px; border-radius: 999px; background: #D8CBB0; }
+.map {
+  height: 170px; border-radius: 14px; position: relative; overflow: hidden;
+  background:
+    linear-gradient(90deg, rgba(47,93,70,.07) 1px, transparent 1px) 0 0/22px 22px,
+    linear-gradient(rgba(47,93,70,.07) 1px, transparent 1px) 0 0/22px 22px,
+    #E8EFE4;
+}
+.map .road { position: absolute; background: #fff; }
+.pin-dot { position: absolute; width: 22px; height: 22px; border-radius: 50%; background: #2F5D46; color: #fff; font: 800 9px/22px var(--font-body); text-align: center; }
+.pin-dot::before { content: ""; position: absolute; inset: -7px; border-radius: 50%; border: 2px solid #4FA86E; animation: beat 1.6s ease-out infinite; }
+.pin-dot.fast::before { animation-duration: .7s; }
+@keyframes beat { from { transform: scale(.6); opacity: .9; } to { transform: scale(1.5); opacity: 0; } }
+.me { position: absolute; width: 12px; height: 12px; border-radius: 50%; background: #3C6E9E; border: 2px solid #fff; box-shadow: 0 0 0 6px rgba(60,110,158,.2); }
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.tile { background: #FBF8F1; border: 1px solid #E1D8C5; border-radius: 11px; padding: 7px; }
+.tile.dark { background: #2F5D46; color: #fff; border-color: #2F5D46; }
+.tile b { font-size: 17px; display: block; line-height: 1.1; }
+.tile span { font-size: 8.5px; }
+.board { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.col { background: #E7DFCF; border-radius: 12px; padding: 7px; display: grid; gap: 6px; align-content: start; min-height: 150px; }
+.col h4 { margin: 0; font-size: 9.5px; display: flex; justify-content: space-between; }
+.bundle {
+  position: relative; background: #FBF8F1; border: 2px solid #2F5D46; border-radius: 9px; padding: 6px 6px 6px 8px;
+  font-size: 9px; overflow: hidden;
+}
+.bundle::before { content: ""; position: absolute; top: 0; bottom: 0; right: 16px; width: 5px; background: #2F5D46; }
+.bundle::after { content: ""; position: absolute; top: -3px; right: 12px; width: 13px; height: 9px; border-radius: 50%; background: #234836; }
+.bundle b { display: block; font-size: 9.5px; padding-right: 22px; }
+.bundle.wait { border-style: dashed; opacity: .7; }
+.online {
+  background: #2F5D46; color: #fff; border-radius: 999px; padding: 6px; display: flex; align-items: center;
+  justify-content: space-between; font-weight: 800; font-size: 11px; padding-left: 16px;
+}
+.online i { width: 30px; height: 30px; border-radius: 50%; background: #fff; position: relative; }
+.online i::before { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 2px solid rgba(255,255,255,.6); animation: beat 1.4s ease-out infinite; }
+.route { display: grid; gap: 4px; padding-left: 14px; position: relative; }
+.route::before { content: ""; position: absolute; left: 4px; top: 6px; bottom: 6px; width: 2px; background: repeating-linear-gradient(#2F5D46 0 3px, transparent 3px 6px); }
+.route div::before { content: ""; position: absolute; left: 0; width: 10px; height: 10px; border-radius: 50%; background: #FBF8F1; border: 2px solid #2F5D46; margin-top: 2px; }
+.route div:last-child::before { background: #2F5D46; }
+
+/* ── SMS ── */
+.sms { background: var(--green); color: var(--on-green); }
+.sms .eyebrow { color: #9FD2C9; }
+.sms-grid { display: grid; grid-template-columns: 1fr 330px; gap: clamp(32px, 6vw, 88px); align-items: center; }
+.sms h2 { color: var(--on-green); }
+.sms .lead { color: var(--on-green-muted); }
+.big-line { font-size: clamp(24px, 3.6vw, 34px); font-weight: 800; letter-spacing: -0.01em; line-height: 1.25; }
+.big-line em { font-style: normal; color: #F2C48D; }
+.sms-steps { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 14px; counter-reset: s; }
+.sms-steps li { counter-increment: s; display: grid; grid-template-columns: 34px 1fr; gap: 12px; color: var(--on-green-muted); }
+.sms-steps li::before {
+  content: counter(s); width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+  font-weight: 800; background: rgba(243,237,224,.12); color: var(--on-green);
+}
+.sms-steps code { font: 700 15px var(--font-body); color: var(--on-green); background: rgba(243,237,224,.14); padding: 1px 8px; border-radius: 6px; }
+.keypad-phone {
+  width: 250px; margin: 0 auto; background: #2B2F33; border-radius: 34px 34px 42px 42px; padding: 18px 18px 26px;
+  box-shadow: 0 30px 60px -20px rgba(0,0,0,.6), inset 0 2px 0 rgba(255,255,255,.08);
+}
+.kp-brand { text-align: center; color: #9AA3AA; font-size: 10px; letter-spacing: .3em; margin-bottom: 10px; }
+.kp-screen {
+  height: 250px; border-radius: 8px; background: #C9D6B6; color: #1E2A18; padding: 8px; overflow: hidden;
+  box-shadow: inset 0 0 0 3px #1B1F22; display: flex; flex-direction: column; gap: 6px; justify-content: flex-end;
+}
+.kp-msg { max-width: 88%; padding: 5px 7px; border-radius: 6px; font-size: 11px; line-height: 1.5; }
+.kp-msg.out { align-self: flex-end; background: #A9BB8E; font-weight: 700; }
+.kp-msg.in { align-self: flex-start; background: #E2EBD3; font-family: var(--font-urdu); direction: rtl; text-align: right; font-size: 10.5px; line-height: 1.9; }
+.kp-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 18px; }
+.kp-keys span {
+  height: 30px; border-radius: 12px; background: #3B4146; color: #E7ECEF; display: grid; place-items: center;
+  font-size: 13px; font-weight: 700; box-shadow: inset 0 -2px 0 rgba(0,0,0,.35);
+}
+.kp-msg.reveal { animation: pop .5s ease-out both; }
+@keyframes pop { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* ── Rides ── */
+.rides-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; margin-top: 44px; }
+.ride {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px;
+  display: grid; gap: 8px; align-content: start;
+}
+.ride .label { font-size: 12px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--orange); }
+.ride p { color: var(--muted); font-size: 15.5px; }
+.ride.feature { background: var(--green); border-color: var(--green); color: var(--on-green); }
+.ride.feature p { color: var(--on-green-muted); }
+.ride.feature .label { color: #F2C48D; }
+
+/* ── Smaller things ── */
+.small-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 0; margin-top: 44px; border-top: 1px solid var(--line); }
+.small {
+  padding: 22px 22px 22px 0; border-bottom: 1px solid var(--line); display: grid; gap: 6px;
+}
+.small h3 { font-size: 17px; }
+.small p { color: var(--muted); font-size: 15px; }
+
+/* ── Built with ── */
+.built { background: var(--surface); border-top: 1px solid var(--line); }
+.stack { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
+.stack span {
+  padding: 9px 16px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line);
+  font-weight: 700; font-size: 14px;
+}
+
+/* ── Footer ── */
+footer { background: var(--green-deep); color: var(--on-green); padding-block: 72px 40px; }
+footer .mark { font-family: var(--font-script); font-size: 54px; line-height: 1; }
+footer p { color: var(--on-green-muted); max-width: 52ch; }
+.foot-grid { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 28px; align-items: end; }
+.foot-note { margin-top: 48px; font-size: 13px; color: rgba(243,237,224,.55); }
+
+@media (max-width: 820px) {
+  .problem, .sms-grid { grid-template-columns: 1fr; }
+  .side, .side:nth-of-type(even) { grid-template-columns: 1fr; }
+  .side:nth-of-type(even) .phone-col { order: 0; }
+  .small { padding-right: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mat .cloth, .mat .roll, .mat .name, .kp-msg.reveal { animation: none; }
+  .mat .roll { opacity: 0; }
+  .pin-dot::before, .online i::before { animation: none; }
+  html { scroll-behavior: auto; }
+}
+</style>
+
+<!-- ───────────────────────── HERO ───────────────────────── -->
+<header class="hero">
+  <div class="wrap">
+    <nav class="nav" aria-label="Main">
+      <a class="mark" href="#top" id="top">Dastarkhawan</a>
+      <a class="pill" href="#how">How it works</a>
+    </nav>
+
+    <div class="mat-stage">
+      <div class="mat" role="img" aria-label="A cream dastarkhwan with a floral border unrolls, with the word Dastarkhawan on it">
+        <svg viewBox="0 0 640 380" aria-hidden="true">
+          <g class="cloth" id="cloth"></g>
+          <g class="roll left"><rect x="306" y="2" width="28" height="376" rx="14" fill="#E6DCC6" stroke="#C4A465"/><rect x="318" y="12" width="4" height="356" rx="2" fill="#FBF8F1"/></g>
+          <g class="roll right"><rect x="306" y="2" width="28" height="376" rx="14" fill="#E6DCC6" stroke="#C4A465"/><rect x="318" y="12" width="4" height="356" rx="2" fill="#FBF8F1"/></g>
+        </svg>
+        <div class="name">Dastarkhawan</div>
+      </div>
+    </div>
+
+    <div class="hero-copy">
+      <h1>Extra food tonight? Someone nearby needs it.</h1>
+      <p>Every night food is thrown away in one house while a family down the street goes to bed hungry. Dastarkhawan is the bridge between them: by app, or by a single SMS from any keypad phone.</p>
+      <div class="cta-row">
+        <a class="btn light" href="#how">Follow a plate</a>
+        <a class="btn ghost" href="#sms">See the SMS side</a>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+<!-- ───────────────────────── PROBLEM ───────────────────────── -->
+<section>
+  <div class="wrap problem">
+    <div style="display:grid;gap:18px;min-width:0">
+      <span class="eyebrow">Why it exists</span>
+      <h2>The food and the need are both already here.</h2>
+      <p class="lead">Weddings, restaurants and homes cook more than they eat. Families a few streets away go without. What's missing is a way for one to find the other in time, before the food spoils and before the night is over.</p>
+    </div>
+    <div class="stats">
+      <div class="stat"><b>1 in 4</b><span>Pakistanis live below the poverty line.</span></div>
+      <div class="stat"><b>36 million</b><span>tonnes of food are wasted in Pakistan every year.</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────────────────── JOURNEY ───────────────────────── -->
+<section class="journey" id="how">
+  <div class="wrap">
+    <div class="journey-head">
+      <span class="eyebrow">How it works</span>
+      <h2>Follow one plate from a kitchen to a family.</h2>
+      <p class="lead">Scroll, and the plate moves down the list. Five steps, usually within the hour.</p>
+    </div>
+    <div class="track" id="track">
+      <div class="track-line"></div>
+      <div class="track-fill" id="trackFill"></div>
+      <div class="plate" id="plate" aria-hidden="true"></div>
+      <ol class="steps" id="steps">
+        <li class="step on"><span class="num">1</span><span class="who">Donor</span><h3>Post the extra food</h3><p>A photo, the dish, how many people it feeds and how long it will keep. A quick food-safety check comes with it. It goes live on the map straight away.</p></li>
+        <li class="step"><span class="num">2</span><span class="who">Family</span><h3>See it nearby and ask</h3><p>Closest food first, within 2, 5 or 10 km, with a pin that beats faster when the food is about to run out. Pick how many plates and send the request.</p></li>
+        <li class="step"><span class="num">3</span><span class="who">Donor</span><h3>Accept, or let auto-accept do it</h3><p>The request pops up in the middle of the donor's screen. One tap accepts it, or auto-accept takes requests from within 1 to 5 km by itself.</p></li>
+        <li class="step"><span class="num">4</span><span class="who">Family</span><h3>Get the address and a secret code</h3><p>Only now does the family see the exact address, plus a 4-digit code nobody else has. Too far to walk? A rider brings it.</p></li>
+        <li class="step"><span class="num">5</span><span class="who">Both</span><h3>Hand over and say the code</h3><p>The donor types the family's code, the handover is confirmed, and a small rain of rice and leaves says JazakAllah. One plate can never be promised twice.</p></li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────────────────── FOUR SIDES ───────────────────────── -->
+<section id="sides">
+  <div class="wrap">
+    <div class="sides-head">
+      <span class="eyebrow">Four sides, one app</span>
+      <h2>Everyone at the dastarkhwan has their own screen.</h2>
+      <p class="lead">You pick your side once after signing up. The app then always opens on it, and everything on it speaks English or Urdu.</p>
+    </div>
+
+    <!-- Receiver -->
+    <article class="side">
+      <div class="phone-col">
+        <div class="phone"><div class="screen">
+          <div class="ui-top"><span class="ui-pin"></span><div class="ui-place"><small>Hostel ⌄</small><b>Gulberg III, Lahore</b></div><span class="ui-menu"></span></div>
+          <div class="map">
+            <div class="road" style="left:0;right:0;top:70px;height:8px"></div>
+            <div class="road" style="top:0;bottom:0;left:120px;width:8px"></div>
+            <span class="me" style="left:118px;top:92px"></span>
+            <span class="pin-dot fast" style="left:60px;top:40px">6</span>
+            <span class="pin-dot" style="left:170px;top:110px">4</span>
+            <span class="pin-dot" style="left:190px;top:26px">10</span>
+          </div>
+          <b style="font-size:12px">Food near you <span class="ui-muted">· 3 available now</span></b>
+          <div class="ui-card ui-row"><span class="ui-thumb">🍛</span><div style="flex:1"><b>Chicken biryani</b><div class="ui-muted">0.6 km · 45 min left</div></div><b>6</b></div>
+          <div class="ui-card ui-row"><span class="ui-thumb">🥘</span><div style="flex:1"><b>Daal chawal</b><div class="ui-muted">1.4 km · 3 h left</div></div><b>4</b></div>
+          <div class="ui-card ui-row"><span class="ui-thumb">🍞</span><div style="flex:1"><b>Naan and qorma</b><div class="ui-muted">2.1 km · 2 h left</div></div><b>10</b></div>
+        </div></div>
+      </div>
+      <div class="side-copy">
+        <span class="role-tag">Get food</span>
+        <h3>For a family that has nothing to eat tonight</h3>
+        <p class="lead">A live map of food nearby, closest first, and nothing to pay.</p>
+        <ul>
+          <li><b>Pick it up or have it delivered.</b> Choose the number of plates, then walk over or ask for a rider.</li>
+          <li><b>A bell for food close by.</b> Switch it on and it rings when new food appears within 5 km.</li>
+          <li><b>Search like Foodpanda.</b> Popular dishes, recent searches, results as you type.</li>
+          <li><b>Saved places.</b> Home in Multan, the hostel in Lahore: pick one and the food list follows.</li>
+        </ul>
+      </div>
+    </article>
+
+    <!-- Donor -->
+    <article class="side">
+      <div class="phone-col">
+        <div class="phone"><div class="screen">
+          <div class="ui-top"><span class="ui-pin"></span><div class="ui-place"><small>Your location ⌄</small><b>Model Town, Lahore</b></div><span class="ui-menu"></span></div>
+          <div class="ui-card ui-row" style="background:#2F5D46;color:#fff;border-color:#2F5D46"><b style="flex:1">⚡ Auto-accept</b><span style="font-size:9.5px;opacity:.85">On · 2 km ›</span></div>
+          <div class="tiles"><div class="tile dark"><b>48</b><span>people fed</span></div><div class="tile"><b>2</b><span>posts live</span></div><div class="tile"><b>1</b><span>requests</span></div></div>
+          <div class="board">
+            <div class="col"><h4>New <span>2</span></h4><div class="bundle"><b>Biryani</b>3 · Ichhra</div><div class="bundle wait"><b>Kheer</b>waiting</div></div>
+            <div class="col"><h4>Accepted <span>1</span></h4><div class="bundle"><b>Pulao</b>4 · SMS</div></div>
+          </div>
+          <div class="ui-btn" style="margin-top:auto">Post extra food</div>
+        </div></div>
+      </div>
+      <div class="side-copy">
+        <span class="role-tag">Share extra food</span>
+        <h3>For a home, a restaurant or a wedding hall</h3>
+        <p class="lead">Post in seconds, then watch each request travel across a little board, wrapped like a parcel.</p>
+        <ul>
+          <li><b>New → Accepted → Handed over.</b> Requests slide across the board as they move on.</li>
+          <li><b>Requests by app or by SMS.</b> SMS families get the address and code from our server, not from the donor's phone.</li>
+          <li><b>Nobody nearby?</b> Send the food to a Food hub so it still reaches a plate.</li>
+          <li><b>Ride fund.</b> Drop a little into one shared wallet that pays riders when nobody else can.</li>
+        </ul>
+      </div>
+    </article>
+
+    <!-- Rider -->
+    <article class="side">
+      <div class="phone-col">
+        <div class="phone"><div class="screen">
+          <div class="ui-top"><span class="ui-pin"></span><div class="ui-place"><small>Your location ⌄</small><b>Ichhra, Lahore</b></div><span class="ui-menu"></span></div>
+          <div class="online">You are online <i></i></div>
+          <div class="ui-card"><div class="ui-muted" style="font-weight:800;letter-spacing:.08em">TODAY</div><div class="ui-row" style="justify-content:space-between;margin-top:3px"><b style="font-size:16px">Rs 640</b><span class="ui-muted">4 rides · 1 free</span></div></div>
+          <div class="ui-card" style="display:grid;gap:7px">
+            <div class="ui-row" style="justify-content:space-between"><b>Daal roti · 3 plates</b><span class="ui-tag">Donor pays</span></div>
+            <div class="route"><div class="ui-muted"><b style="color:#23382D">Pickup</b> Ichhra</div><div class="ui-muted"><b style="color:#23382D">Drop-off</b> Samanabad · 3.2 km</div></div>
+            <div class="ui-row" style="justify-content:space-between"><b style="font-size:15px">Rs 160</b><span class="ui-muted">or offer your fare</span></div>
+            <div class="ui-btn">Take this job</div>
+          </div>
+          <div class="ui-card ui-row"><b style="flex:1">⚡ Auto-accept</b><span class="ui-muted">Off</span></div>
+        </div></div>
+      </div>
+      <div class="side-copy">
+        <span class="role-tag">Deliver as a rider</span>
+        <h3>For whoever closes the last few kilometres</h3>
+        <p class="lead">Every delivery is an honest day's earning, or a ride <i>fi sabeelillah</i>.</p>
+        <ul>
+          <li><b>Sign up in four steps.</b> Photo and name, driving licence, CNIC, vehicle. The documents stay private.</li>
+          <li><b>Name your own fare</b>, inDrive-style, or take the one offered.</li>
+          <li><b>On the way → Collected → Arrived.</b> The family's code closes the delivery.</li>
+          <li><b>Online or on a break</b> with one big switch, and today's earnings right under it.</li>
+        </ul>
+      </div>
+    </article>
+
+    <!-- Food hub -->
+    <article class="side">
+      <div class="phone-col">
+        <div class="phone"><div class="screen">
+          <div class="ui-top"><span class="ui-pin"></span><div class="ui-place"><small>Your location ⌄</small><b>Shadman, Lahore</b></div><span class="ui-menu"></span></div>
+          <b style="font-size:15px">Assalam o Alaikum, Al-Falah Langar</b>
+          <div class="tiles"><div class="tile dark"><b>320</b><span>plates in</span></div><div class="tile"><b>1</b><span>on the way</span></div><div class="tile"><b>3</b><span>donors</span></div></div>
+          <div class="ui-card" style="display:grid;gap:8px">
+            <div class="ui-muted" style="font-weight:800;letter-spacing:.08em">FOOD SENT TO YOU</div>
+            <div class="ui-row"><span class="ui-thumb">🍲</span><div style="flex:1"><b>Chicken pulao · 25 plates</b><div class="ui-muted">From a wedding hall · 1.8 km</div></div></div>
+            <div class="ui-btn">Accept, we'll collect</div>
+            <div class="ui-btn out">Accept, a rider brings it</div>
+          </div>
+        </div></div>
+      </div>
+      <div class="side-copy">
+        <span class="role-tag">Food hub</span>
+        <h3>For NGOs, langars and masjids that already feed people</h3>
+        <p class="lead">Food nobody nearby claimed goes to the places that serve free meals every day.</p>
+        <ul>
+          <li><b>Register the place once</b>: name, address, hours, contact and a photo.</li>
+          <li><b>Donors find the hub</b> in their search and send the food over.</li>
+          <li><b>Collect it, or let a rider bring it</b>, paid by the hub or the donor.</li>
+        </ul>
+      </div>
+    </article>
+  </div>
+</section>
+
+<!-- ───────────────────────── SMS ───────────────────────── -->
+<section class="sms" id="sms">
+  <div class="wrap sms-grid">
+    <div style="display:grid;gap:20px;min-width:0">
+      <span class="eyebrow">For people with no smartphone</span>
+      <h2>No app. No internet. No smartphone.</h2>
+      <p class="big-line">Just one SMS with the name of your area, like <em>Samanabad</em>.</p>
+      <p class="lead">The people who need free food the most often own nothing more than a keypad phone. Every other food app leaves them out. Dastarkhawan answers them in simple Urdu.</p>
+      <ol class="sms-steps">
+        <li><span>Text the name of your area, for example <code>Samanabad</code>. Another city? Add it: <code>Samanabad Multan</code>.</span></li>
+        <li><span>Get back the 3 nearest foods, each with how many people it feeds and how far it is.</span></li>
+        <li><span>Reply with a number: <code>1</code>, or <code>1 3</code> for three people, or <code>1 R</code> to have a rider bring it home.</span></li>
+        <li><span>When the donor accepts, an SMS brings the pickup address and a secret code.</span></li>
+      </ol>
+    </div>
+    <div class="keypad-phone" aria-label="A keypad phone showing the SMS conversation">
+      <div class="kp-brand">· · ·</div>
+      <div class="kp-screen" id="kpScreen">
+        <div class="kp-msg out">Samanabad</div>
+        <div class="kp-msg in">Samanabad کے قریب کھانا:<br>1) بریانی، 5 لوگوں کے لیے<br>2) دال روٹی، 3 لوگوں کے لیے</div>
+        <div class="kp-msg out">1</div>
+        <div class="kp-msg in">ڈونر مان گیا! کوڈ: 4821</div>
+      </div>
+      <div class="kp-keys" aria-hidden="true">
+        <span>1</span><span>2 abc</span><span>3 def</span><span>4 ghi</span><span>5 jkl</span><span>6 mno</span><span>7 pqrs</span><span>8 tuv</span><span>9 wxyz</span><span>*</span><span>0</span><span>#</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────────────────── RIDES ───────────────────────── -->
+<section id="rides">
+  <div class="wrap">
+    <div style="display:grid;gap:14px">
+      <span class="eyebrow">Who pays the rider</span>
+      <h2>A hungry family can't pay for a ride. Kindness covers the fare.</h2>
+      <p class="lead">When the food is too far to walk to, there is always a way to get it there.</p>
+    </div>
+    <div class="rides-grid">
+      <div class="ride"><span class="label">The donor</span><h3>Pays the fare</h3><p>The family asks the donor first. The donor can say yes, or decline politely.</p></div>
+      <div class="ride"><span class="label">Half and half</span><h3>Split 50-50</h3><p>Donor and family share the fare when both can manage a little.</p></div>
+      <div class="ride feature"><span class="label">Ride fund</span><h3>One shared wallet</h3><p>Donors drop a little into one wallet. When nobody can pay, the rider is paid from here.</p></div>
+      <div class="ride"><span class="label">Fi sabeelillah</span><h3>A volunteer rides free</h3><p>Some riders ask nothing but Allah's reward. Their free rides are counted every day.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────────────────── SMALLER THINGS ───────────────────────── -->
+<section style="padding-top:0">
+  <div class="wrap">
+    <div style="display:grid;gap:14px">
+      <span class="eyebrow">The small things</span>
+      <h2>Made for how people in Pakistan actually live.</h2>
+    </div>
+    <div class="small-grid">
+      <div class="small"><h3>Urdu and English</h3><p>Every screen in both, switched with one tap. SMS replies are in simple Urdu.</p></div>
+      <div class="small"><h3>Secret 4-digit codes</h3><p>The food goes to the person who asked for it, and to nobody else.</p></div>
+      <div class="small"><h3>Notifications</h3><p>A new request, an accepted one, a rider on the way. All of it is kept in one list too.</p></div>
+      <div class="small"><h3>Pull the bell for dark mode</h3><p>A little bell hangs on a cord on every home screen. Pull it and the lights go down.</p></div>
+      <div class="small"><h3>Private by design</h3><p>A family's exact location is never stored for auto-accept, only how far away they are.</p></div>
+      <div class="small"><h3>History you control</h3><p>Everything you gave or received, and a button to clear it.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────────────────── BUILT WITH ───────────────────────── -->
+<section class="built">
+  <div class="wrap">
+    <div style="display:grid;gap:14px">
+      <span class="eyebrow">Under the hood</span>
+      <h2>Built with</h2>
+      <p class="lead">One React Native app for Android and iOS, a Postgres database that guards every address and code, and a plain Android phone with a SIM that turns SMS into requests.</p>
+    </div>
+    <div class="stack">
+      <span>Expo and React Native</span><span>Supabase (PostgreSQL)</span><span>Row level security</span><span>Edge Functions</span><span>SMS Gateway for Android</span><span>OpenStreetMap and LocationIQ</span><span>Expo push notifications</span><span>react-native-maps</span>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="foot-grid">
+      <div style="display:grid;gap:14px">
+        <div class="mark">Dastarkhawan</div>
+        <p>No extra food should go to waste while someone nearby is hungry.</p>
+      </div>
+      <a class="btn light" href="#top">Back to the top ↑</a>
+    </div>
+    <p class="foot-note">Made in Pakistan. The numbers above are the ones quoted in the project's README.</p>
+  </div>
+</footer>
+
+<script>
+/* ── Draw the dastarkhwan (same design as the app's opening screen) ── */
+(function drawCloth() {
+  var NS = 'http://www.w3.org/2000/svg';
+  var g = document.getElementById('cloth');
+  if (!g) return;
+  var W = 640, H = 380, FR = 16, cw = W - FR * 2;
+  var C = { cream: '#F3EDE0', light: '#FFFDF8', mint: '#E4EEE7', gold: '#C4A465', turq: '#2F8C8A',
+            deep: '#1F6766', blue: '#3C6E9E', orange: '#D9874A', pink: '#D99A93' };
+  function el(tag, attrs, parent) {
+    var e = document.createElementNS(NS, tag);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    (parent || g).appendChild(e);
+    return e;
+  }
+  function rnd(i) { var v = Math.sin(i * 12.9898) * 43758.5453; return v - Math.floor(v); }
+  // Fringe threads on both short ends
+  var light = '', dark = '';
+  for (var y = 4, n = 0; y <= H - 4; y += 2.6, n++) {
+    var len = 9 + rnd(n) * 6, tilt = (rnd(n + 99) - 0.5) * 3, curl = (rnd(n + 7) - 0.5) * 2;
+    var t = function (x0, d) { return ' M' + x0 + ' ' + y.toFixed(1) + ' Q' + (x0 + d * len / 2).toFixed(1) + ' ' + (y + curl).toFixed(1) + ' ' + (x0 + d * len).toFixed(1) + ' ' + (y + tilt).toFixed(1); };
+    if (n % 3 === 2) dark += t(FR + 0.5, -1) + t(W - FR - 0.5, 1); else light += t(FR + 0.5, -1) + t(W - FR - 0.5, 1);
+  }
+  el('path', { d: light, stroke: '#E4D8BE', 'stroke-width': 1.2, fill: 'none', 'stroke-linecap': 'round' });
+  el('path', { d: dark, stroke: '#C9B994', 'stroke-width': 1.2, fill: 'none', 'stroke-linecap': 'round' });
+  var cloth = el('g', { transform: 'translate(' + FR + ',0)' });
+  var w = cw, h = H, mid = h / 2, o = 8, band = 20, pb = 24;
+  el('rect', { x: 0, y: 0, width: w, height: h, fill: C.cream }, cloth);
+  el('rect', { x: o, y: o, width: w - 2 * o, height: h - 2 * o, fill: C.mint, stroke: C.gold, 'stroke-width': 2 }, cloth);
+  el('rect', { x: o + band, y: o + band, width: w - 2 * (o + band), height: h - 2 * (o + band), fill: C.cream, stroke: C.gold, 'stroke-width': 2 }, cloth);
+  // Dots collected per colour into single paths (light to draw)
+  function dots() {
+    var back = {}, front = {};
+    function add(layer, c, x, y, r) { layer[c] = (layer[c] || '') + 'M' + (x - r).toFixed(1) + ' ' + y.toFixed(1) + 'a' + r + ' ' + r + ' 0 1 0 ' + 2 * r + ' 0a' + r + ' ' + r + ' 0 1 0 ' + -2 * r + ' 0'; }
+    return {
+      dot: function (c, x, y, r) { add(front, c, x, y, r); },
+      flower: function (x, y, r, petal, heart) {
+        for (var a = 0; a < 360; a += 72) { var q = (a - 90) * Math.PI / 180; add(back, petal, x + r * Math.cos(q), y + r * Math.sin(q), r * 0.72); }
+        add(front, heart, x, y, r * 0.5);
+      },
+      draw: function (parent) { [back, front].forEach(function (l) { for (var c in l) el('path', { d: l[c], fill: c }, parent); }); }
+    };
+  }
+  // Vine + flowers in the border band
+  var by = o + band / 2, vine = '';
+  function wave(x0, y0, x1, y1) {
+    var L = Math.hypot(x1 - x0, y1 - y0), k = Math.round(L / 12), nx = -(y1 - y0) / L, ny = (x1 - x0) / L, d = '';
+    for (var i = 0; i <= k; i++) { var s = i / k, wv = Math.sin(i * Math.PI / 2) * 4; d += (i ? ' L' : ' M') + (x0 + (x1 - x0) * s + nx * wv).toFixed(1) + ' ' + (y0 + (y1 - y0) * s + ny * wv).toFixed(1); }
+    return d;
+  }
+  vine = wave(o + band, by, w - o - band, by) + wave(o + band, h - by, w - o - band, h - by) + wave(by, o + band, by, h - o - band) + wave(w - by, o + band, w - by, h - o - band);
+  el('path', { d: vine, stroke: C.turq, 'stroke-width': 1.3, fill: 'none' }, cloth);
+  var border = dots(), cols = [C.orange, C.blue, C.pink, C.turq], kk = 0;
+  for (var x = o + band + 6; x <= w - o - band - 6; x += 24) { border.flower(x, by, 3.4, cols[kk++ % 4], C.gold); border.flower(x, h - by, 3.4, cols[kk++ % 4], C.gold); }
+  for (var yy = o + band + 24; yy <= h - o - band - 18; yy += 24) { border.flower(by, yy, 3.4, cols[kk++ % 4], C.gold); border.flower(w - by, yy, 3.4, cols[kk++ % 4], C.gold); }
+  border.draw(cloth);
+  // Arch panel lying sideways, scalloped edges
+  function segs(inset) {
+    var L = 46 + inset, R = w - 46 - inset, T = 46 + inset, B = h - 46 - inset, half = mid - T, s = (B - T) * 0.5;
+    return [
+      [[L + s, T], null, null, [R - s, T]],
+      [[R - s, T], [R - s * 0.3, T], [R - s * 0.05, mid - half * 0.45], [R, mid]],
+      [[R, mid], [R - s * 0.05, mid + half * 0.45], [R - s * 0.3, B], [R - s, B]],
+      [[R - s, B], null, null, [L + s, B]],
+      [[L + s, B], [L + s * 0.3, B], [L + s * 0.05, mid + half * 0.45], [L, mid]],
+      [[L, mid], [L + s * 0.05, mid - half * 0.45], [L + s * 0.3, T], [L + s, T]]
+    ];
+  }
+  function at(sg, t) {
+    if (!sg[1]) return [sg[0][0] + (sg[3][0] - sg[0][0]) * t, sg[0][1] + (sg[3][1] - sg[0][1]) * t];
+    var u = 1 - t;
+    return [u*u*u*sg[0][0] + 3*u*u*t*sg[1][0] + 3*u*t*t*sg[2][0] + t*t*t*sg[3][0], u*u*u*sg[0][1] + 3*u*u*t*sg[1][1] + 3*u*t*t*sg[2][1] + t*t*t*sg[3][1]];
+  }
+  function walk(ss, gap) {
+    var out = [];
+    ss.forEach(function (sg) {
+      var len = 0, prev = sg[0];
+      for (var i = 1; i <= 20; i++) { var p = at(sg, i / 20); len += Math.hypot(p[0] - prev[0], p[1] - prev[1]); prev = p; }
+      var k = Math.max(1, Math.round(len / gap));
+      for (var j = 0; j < k; j++) out.push(at(sg, j / k));
+    });
+    return out;
+  }
+  function scallop(pts) {
+    var d = 'M' + pts[0][0].toFixed(1) + ' ' + pts[0][1].toFixed(1);
+    for (var i = 1; i <= pts.length; i++) {
+      var p = pts[i % pts.length], q = pts[i - 1], r = Math.hypot(p[0] - q[0], p[1] - q[1]) / 2 * 1.08;
+      d += ' A' + r.toFixed(1) + ' ' + r.toFixed(1) + ' 0 0 1 ' + p[0].toFixed(1) + ' ' + p[1].toFixed(1);
+    }
+    return d + 'Z';
+  }
+  // Corner sprays
+  [[1, 1], [-1, 1], [1, -1], [-1, -1]].forEach(function (f) {
+    var x0 = f[0] > 0 ? o + band + 14 : w - o - band - 14, y0 = f[1] > 0 ? o + band + 14 : h - o - band - 14;
+    function P(dx, dy) { return [x0 + dx * f[0], y0 + dy * f[1]]; }
+    var b = P(38, 9), c = P(11, 38), sp = dots();
+    el('path', { d: 'M' + x0 + ' ' + y0 + ' Q' + P(26, -3).join(' ') + ' ' + b.join(' ') + ' M' + x0 + ' ' + y0 + ' Q' + P(-3, 24).join(' ') + ' ' + c.join(' '), stroke: C.deep, 'stroke-width': 1.4, fill: 'none' }, cloth);
+    [[19, 1, -20, 7], [1, 19, 75, 7], [28, 13, 35, 6], [13, 27, 55, 6]].forEach(function (l, i) {
+      var p = P(l[0], l[1]);
+      el('ellipse', { cx: p[0], cy: p[1], rx: l[3], ry: l[3] * 0.4, fill: i < 2 ? C.turq : C.deep, transform: 'rotate(' + l[2] * f[0] * f[1] + ' ' + p[0] + ' ' + p[1] + ')' }, cloth);
+    });
+    sp.flower(x0, y0, 7, C.orange, C.gold); sp.dot(C.light, x0, y0, 2);
+    sp.flower(b[0], b[1], 4.6, C.blue, C.light); sp.flower(c[0], c[1], 4.6, C.pink, C.gold);
+    sp.flower(P(22, 22)[0], P(22, 22)[1], 3.3, C.turq, C.gold);
+    sp.draw(cloth);
+  });
+  el('path', { d: scallop(walk(segs(0), 16)), fill: C.turq, stroke: C.gold, 'stroke-width': 2 }, cloth);
+  el('path', { d: scallop(walk(segs(pb), 13)), fill: C.light, stroke: C.gold, 'stroke-width': 2 }, cloth);
+  var inBand = dots();
+  walk(segs(pb / 2 + 0.5), 19).forEach(function (p, i) {
+    if (i % 2) inBand.flower(p[0], p[1], 3.5, i % 4 === 1 ? C.orange : C.pink, C.gold);
+    else { inBand.dot(C.light, p[0], p[1], 3.3); inBand.dot(C.blue, p[0], p[1], 1.4); }
+  });
+  inBand.draw(cloth);
+  el('path', { d: scallop(walk(segs(pb + 7), 13)), fill: 'none', stroke: C.gold, 'stroke-width': 1.1, 'stroke-dasharray': '2 3.5' }, cloth);
+  var crowns = dots();
+  crowns.flower(45, mid, 5, C.orange, C.gold); crowns.flower(w - 45, mid, 5, C.orange, C.gold);
+  [w / 2 - 80, w / 2, w / 2 + 80].forEach(function (x) { crowns.flower(x, o + band + 9, 3.8, C.blue, C.gold); crowns.flower(x, h - o - band - 9, 3.8, C.blue, C.gold); });
+  crowns.draw(cloth);
+  // Cloth realism: faint weave, darker edges, two folds and a stitched hem
+  var defs = el('defs', {}, g.ownerSVGElement);
+  defs.innerHTML =
+    '<pattern id="weave" width="3" height="3" patternUnits="userSpaceOnUse"><path d="M0 .5H3M.5 0V3" stroke="#6E5B3A" stroke-width=".4" stroke-opacity=".07"/></pattern>' +
+    '<linearGradient id="ex" x1="0" x2="1"><stop offset="0" stop-color="#3B2E18" stop-opacity=".16"/><stop offset=".07" stop-color="#3B2E18" stop-opacity="0"/><stop offset=".93" stop-color="#3B2E18" stop-opacity="0"/><stop offset="1" stop-color="#3B2E18" stop-opacity=".16"/></linearGradient>' +
+    '<linearGradient id="ey" x1="0" x2="0" y2="1"><stop offset="0" stop-color="#3B2E18" stop-opacity=".12"/><stop offset=".1" stop-color="#3B2E18" stop-opacity="0"/><stop offset=".85" stop-color="#3B2E18" stop-opacity="0"/><stop offset="1" stop-color="#3B2E18" stop-opacity=".18"/></linearGradient>' +
+    '<linearGradient id="fv" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".45" stop-color="#fff" stop-opacity=".28"/><stop offset=".52" stop-color="#3B2E18" stop-opacity=".13"/><stop offset="1" stop-color="#3B2E18" stop-opacity="0"/></linearGradient>' +
+    '<linearGradient id="fh" x1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".45" stop-color="#fff" stop-opacity=".25"/><stop offset=".52" stop-color="#3B2E18" stop-opacity=".12"/><stop offset="1" stop-color="#3B2E18" stop-opacity="0"/></linearGradient>';
+  ['url(#weave)', 'url(#ex)', 'url(#ey)'].forEach(function (f) { el('rect', { x: 0, y: 0, width: w, height: h, fill: f }, cloth); });
+  el('rect', { x: w / 3 - 10, y: 0, width: 20, height: h, fill: 'url(#fv)' }, cloth);
+  el('rect', { x: w * 2 / 3 - 10, y: 0, width: 20, height: h, fill: 'url(#fv)' }, cloth);
+  el('rect', { x: 0, y: mid - 10, width: w, height: 20, fill: 'url(#fh)' }, cloth);
+  el('rect', { x: 3, y: 3, width: w - 6, height: h - 6, fill: 'none', stroke: '#B8A57D', 'stroke-width': 1, 'stroke-dasharray': '3 2.2' }, cloth);
+})();
+
+/* ── The plate travels down the steps as you scroll ── */
+(function journey() {
+  var track = document.getElementById('track'), plate = document.getElementById('plate'),
+      fill = document.getElementById('trackFill'), steps = Array.prototype.slice.call(document.querySelectorAll('#steps .step'));
+  if (!track || !plate) return;
+  var ticking = false;
+  function update() {
+    ticking = false;
+    var r = track.getBoundingClientRect(), vh = window.innerHeight || 800;
+    var p = Math.min(1, Math.max(0, (vh * 0.55 - r.top) / Math.max(1, r.height - 40)));
+    var y = p * (r.height - 40);
+    plate.style.top = y + 'px';
+    fill.style.height = Math.max(0, y + 10) + 'px';
+    steps.forEach(function (s) { s.classList.toggle('on', s.offsetTop <= y + 24); });
+  }
+  window.addEventListener('scroll', function () { if (!ticking) { ticking = true; requestAnimationFrame(update); } }, { passive: true });
+  window.addEventListener('resize', update);
+  update();
+})();
+
+/* ── SMS messages pop in one by one the first time the phone is seen (all visible otherwise) ── */
+(function sms() {
+  var screen = document.getElementById('kpScreen');
+  if (!screen || !('IntersectionObserver' in window) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var msgs = Array.prototype.slice.call(screen.querySelectorAll('.kp-msg'));
+  var io = new IntersectionObserver(function (entries) {
+    if (!entries[0].isIntersecting) return;
+    io.disconnect();
+    msgs.forEach(function (m, i) { m.style.animationDelay = (i * 0.55) + 's'; m.classList.add('reveal'); });
+  }, { threshold: 0.5 });
+  io.observe(screen);
+})();
+</script>

@@ -16,6 +16,16 @@ const TEXT = {
     `پتہ:\n${fullAddress(o.address, o.area)}\n\n` +
     `کھانا لیتے وقت یہ کوڈ بتائیں:\n${o.code}\n\n` +
     `${urduTime(o.minutes)} کے اندر پہنچ جائیں۔`,
+  // Delivery: the rider brings it, so the family only needs the code (no donor address).
+  acceptedRider: (o: { dish: string; servings: number; code: string }) =>
+    `دسترخوان
+
+ڈونر مان گیا! رائیڈر آپ کا کھانا آپ کے گھر لائے گا:
+${o.dish}، ${o.servings === 1 ? '1 شخص' : `${o.servings} لوگوں`} کے لیے
+
+` +
+    `کھانا لیتے وقت رائیڈر کو یہ کوڈ بتائیں:
+${o.code}`,
   declined: 'دسترخوان\n\nمعذرت، یہ کھانا نہیں مل سکا۔\n\nدوسرا کھانا ڈھونڈنے کے لیے اپنے علاقے کا نام دوبارہ بھیجیں۔',
 };
 
@@ -50,7 +60,7 @@ Deno.serve(async (req) => {
   const { data: row } = await db
     .from('claim_requests')
     .select(
-      'id, channel, phone, servings, area, code, status, sms_sent, food_posts(donor_id, dish, address, area, expires_at)',
+      'id, channel, phone, servings, area, code, status, sms_sent, mode, food_posts(donor_id, dish, address, area, expires_at)',
     )
     .eq('id', input.requestId ?? '')
     .maybeSingle();
@@ -67,16 +77,18 @@ Deno.serve(async (req) => {
   if (kind === 'accepted' && row.sms_sent) return reply({ ok: true, note: 'already sent' });
 
   const text =
-    kind === 'accepted'
-      ? TEXT.accepted({
-          dish: post.dish,
-          servings: row.servings,
-          address: post.address,
-          area: post.area,
-          code: row.code,
-          minutes: Math.max(0, Math.round((Date.parse(post.expires_at) - Date.now()) / 60000)),
-        })
-      : TEXT.declined;
+    kind === 'accepted' && row.mode === 'delivery'
+      ? TEXT.acceptedRider({ dish: post.dish, servings: row.servings, code: row.code })
+      : kind === 'accepted'
+        ? TEXT.accepted({
+            dish: post.dish,
+            servings: row.servings,
+            address: post.address,
+            area: post.area,
+            code: row.code,
+            minutes: Math.max(0, Math.round((Date.parse(post.expires_at) - Date.now()) / 60000)),
+          })
+        : TEXT.declined;
 
   try {
     await sendSms(row.phone, text);

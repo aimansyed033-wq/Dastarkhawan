@@ -112,6 +112,8 @@ function LocalDonationsProvider({ children }: { children: ReactNode }) {
 
   const value: DonationsValue = {
     mode: 'local',
+    loading: false,
+    reload: async () => {},
     posts,
     deletePost: async (postId) => {
       removeLivePost(postId);

@@ -10,7 +10,7 @@ export type JobStage = 'open' | 'assigned' | 'picked' | 'arrived';
 
 export type DeliveryDetails = {
   fare: number;
-  payer: 'donor' | 'me' | 'split';
+  payer: 'donor' | 'me' | 'split' | 'fund';
   /** The receiver's location and address, for riders. */
   drop?: LatLng;
   dropAddress?: string;
@@ -25,28 +25,41 @@ function db() {
  * Asks the donor for this food (pickup), or for delivery by a rider.
  * Returns the request id and the receiver's secret handover code.
  */
-export async function createClaim(postId: string, servings: number, area: string, delivery?: DeliveryDetails) {
+export async function createClaim(
+  postId: string,
+  servings: number,
+  area: string,
+  delivery?: DeliveryDetails,
+  /** Where the receiver is now. The database keeps only the km to the food (fix-016). */
+  from?: LatLng,
+) {
   await ensureUserId();
-  const { data, error } = await db()
-    .from('claim_requests')
-    .insert({
-      post_id: postId,
-      channel: 'app',
-      area,
-      servings,
-      ...(delivery
-        ? {
-            mode: 'delivery',
-            fare: delivery.fare,
-            payer: delivery.payer,
-            drop_lat: delivery.drop?.latitude ?? null,
-            drop_lng: delivery.drop?.longitude ?? null,
-            ...(delivery.dropAddress ? { drop_address: delivery.dropAddress } : {}),
-          }
-        : {}),
-    })
-    .select('id')
-    .single();
+  const row = {
+    post_id: postId,
+    channel: 'app',
+    area,
+    servings,
+    ...(delivery
+      ? {
+          mode: 'delivery',
+          fare: delivery.fare,
+          payer: delivery.payer,
+          drop_lat: delivery.drop?.latitude ?? null,
+          drop_lng: delivery.drop?.longitude ?? null,
+          ...(delivery.dropAddress ? { drop_address: delivery.dropAddress } : {}),
+        }
+      : {}),
+  };
+  const insert = (place?: LatLng) =>
+    db()
+      .from('claim_requests')
+      .insert({ ...row, ...(place ? { req_lat: place.latitude, req_lng: place.longitude } : {}) })
+      .select('id')
+      .single();
+  let res = await insert(from);
+  // fix-016 not run yet: send it without the position.
+  if (res.error && from) res = await insert();
+  const { data, error } = res;
   if (error) throw error;
   const id = (data as { id: string }).id;
   const { data: code, error: codeError } = await db().rpc('get_request_code', { req: id });
@@ -60,7 +73,7 @@ export type ClaimState = {
   riderName?: string;
   address?: string;
   /** Delivery: who pays the rider now (the donor can refuse) and the fare. */
-  payer?: 'donor' | 'me' | 'split';
+  payer?: 'donor' | 'me' | 'split' | 'fund';
   fare?: number;
   /** The donor said no to paying this; the receiver pays now. */
   declinedPayer?: 'donor' | 'split';
@@ -84,7 +97,7 @@ export async function checkClaim(requestId: string, postId: string): Promise<Cla
     rider_name: string | null;
     sms_sent: boolean;
     sent_by: 'gateway' | 'donor' | null;
-    payer: 'donor' | 'me' | 'split' | null;
+    payer: 'donor' | 'me' | 'split' | 'fund' | null;
     fare: number | null;
     declined_payer?: 'donor' | 'split' | null;
   };

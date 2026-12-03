@@ -17,6 +17,11 @@ Only needed to run Dastarkhawan with a real backend. Without it, the app runs in
 | 5 | `fix-005-food-spots.sql` | Food hubs (NGOs, langars) |
 | 6 | `fix-006-hub-photo.sql` | Photo for each hub |
 | 7 | `fix-007-donor-payer.sql` | Donor can decline to pay the rider; posts up to 24 h |
+| 7b | `fix-012-rides-for-all.sql` | Ride fund, riders for SMS families and Food hubs, push notifications (run after the SMS files if you use SMS) |
+| 7c | `fix-013-fund-donor-only.sql` | Only donors use the ride fund; gifts by JazzCash / Easypaisa with a TID |
+| 7d | `fix-014-fund-demo-gift.sql` | Ride fund gifts as a simple demo: amount only |
+| 7e | `fix-015-rider-docs.sql` | Private storage for riders' licence and CNIC photos |
+| 7f | `fix-016-request-distance.sql` | How far each request is from the food (for auto-accept), without keeping the family's location |
 
    SMS only (skip if you don't set up the SMS gateway):
 

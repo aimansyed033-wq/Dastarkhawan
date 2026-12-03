@@ -4,7 +4,7 @@ import { findFood, type FoodPost } from './food';
 
 // The one food request the user is making right now (demo: kept in memory).
 
-export type Payer = 'donor' | 'me' | 'split' | 'chat';
+export type Payer = 'donor' | 'me' | 'split' | 'fund' | 'chat';
 export type Rider = {
   id: string;
   name: string;

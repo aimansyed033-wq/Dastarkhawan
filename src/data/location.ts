@@ -1,10 +1,19 @@
 import * as Location from 'expo-location';
 import { useEffect, useState } from 'react';
 
+import { useAuth } from '@/auth/auth';
+import { useChosenPlaceId } from '@/lib/places';
+
 import { FALLBACK_LOCATION, type LatLng } from './food';
 
-/** The user's position. Falls back to Lahore if permission is refused or GPS fails. */
-export function useMyLocation() {
+/**
+ * Where the user is, for "food near me", distances and maps: the saved address they picked as
+ * "Your location" (like Foodpanda), otherwise the phone's GPS. Falls back to Lahore if permission
+ * is refused or GPS fails. `live` = always the real GPS (riders on the move, live tracking).
+ */
+export function useMyLocation({ live = false }: { live?: boolean } = {}) {
+  const { user } = useAuth();
+  const chosenId = useChosenPlaceId();
   const [coords, setCoords] = useState<LatLng>(FALLBACK_LOCATION);
   const [status, setStatus] = useState<'loading' | 'live' | 'fallback'>('loading');
 
@@ -30,6 +39,10 @@ export function useMyLocation() {
     };
   }, []);
 
+  const saved = live || !chosenId ? undefined : user?.extras?.places?.find((p) => p.id === chosenId);
+  if (saved?.lat !== undefined && saved.lng !== undefined) {
+    return { coords: { latitude: saved.lat, longitude: saved.lng }, status: 'live' as const };
+  }
   return { coords, status };
 }
 

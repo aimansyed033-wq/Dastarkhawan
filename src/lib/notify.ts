@@ -3,6 +3,8 @@ import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
 import { Platform } from 'react-native';
 
+import { addToInbox } from './inbox';
+
 // Alerts on this phone (local notifications). They work in Expo Go; alerts pushed from a server
 // while the app is closed need our own build (Expo Go on Android has no push since SDK 53).
 
@@ -14,8 +16,10 @@ export const notifySupported = Platform.OS !== 'web';
 if (notifySupported) {
   // Show the alert even while the app is open on screen.
   Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-      shouldShowBanner: true,
+    // A push from the server while the app is open is skipped: the watcher on this screen
+    // already shows the same news, so it would come twice.
+    handleNotification: async (n) => ({
+      shouldShowBanner: !(n.request.trigger && 'type' in n.request.trigger && n.request.trigger.type === 'push'),
       shouldShowList: true,
       shouldPlaySound: true,
       shouldSetBadge: false,
@@ -54,8 +58,10 @@ export async function askNotifyPermission(): Promise<boolean> {
   return (await Notifications.requestPermissionsAsync()).granted;
 }
 
-/** Shows an alert now, if the person wants alerts and the phone allows them. */
+/** Saves it to the inbox and shows an alert now, if the person wants alerts and the phone allows them. */
 export async function notify(title: string, body: string) {
+  // Kept for the Notifications page whether or not the phone shows it.
+  addToInbox(title, body);
   if (!notifySupported) return;
   if (!(await notifyPref()) || !(await notifyAllowed())) return;
   await Notifications.scheduleNotificationAsync({ content: { title, body }, trigger: null }).catch(() => {});

@@ -3,6 +3,8 @@ import type { Session } from '@supabase/supabase-js';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 
 import { signInWithGoogle } from '@/lib/google-auth';
+import type { SavedPlace } from '@/lib/places';
+import { forgetPush } from '@/lib/push';
 import { backendOn, supabase } from '@/lib/supabase';
 import { uploadPhoto } from '@/lib/upload-photo';
 
@@ -40,6 +42,26 @@ export type Extras = {
   riderArea?: string;
   /** Rider: false = taking a break, no new jobs shown. Missing = available. */
   available?: boolean;
+  /** Saved addresses to pick as "Your location" (Home, Hostel, …). */
+  places?: SavedPlace[];
+  /** Donor: requests from within this many km are accepted by themselves. Missing/0 = off. */
+  autoAcceptKm?: number;
+  /** Rider: jobs whose pickup is within this many km are taken by themselves. Missing/0 = off. */
+  riderAutoKm?: number;
+  /** Rider sign up (all required before the first job): licence + CNIC, photos kept private. */
+  riderDocs?: RiderDocs;
+};
+export type RiderDocs = {
+  licenceNo: string;
+  licenceExpiry: string;
+  licenceFront: string;
+  licenceBack: string;
+  cnicNo: string;
+  cnicFront: string;
+  cnicBack: string;
+  plate?: string;
+  /** When they finished (ISO time). */
+  at: string;
 };
 type Account = { name: string; role?: Role; photo?: string };
 
@@ -245,6 +267,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return null;
     },
     logOut: async () => {
+      // Stop this phone getting the account's alerts (before the login goes).
+      await forgetPush();
       if (supabase) await supabase.auth.signOut().catch(() => {});
       await AsyncStorage.removeItem(SESSION_KEY);
       setUser(null);

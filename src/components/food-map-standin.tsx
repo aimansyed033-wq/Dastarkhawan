@@ -1,10 +1,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { StyleSheet, Text, View, Pressable } from 'react-native';
+import { StyleSheet, View, Pressable } from 'react-native';
 
-import { Colors, Fonts, themed, Type } from '@/constants/brand';
+import { Colors, themed } from '@/constants/brand';
 import type { LatLng } from '@/data/food';
 
 import type { FoodMapProps } from './food-map';
+import { PulsePin } from './pulse-pin';
 
 // A simple drawn map: the same pins placed by their real distance from the user.
 // Used on the web (react-native-maps has no web version) and in the Android APK, where
@@ -47,9 +48,8 @@ export function StandInMap({ center, spanKm, pins = [], onPinPress, radiusKm, ro
           key={p.id}
           accessibilityRole="button"
           onPress={() => onPinPress?.(p.id)}
-          style={[styles.pin, p.highlight && styles.pinHighlight, place(p.coord)]}>
-          <Ionicons name="restaurant" size={12} color={p.highlight ? Colors.ink : Colors.primarySoft} />
-          <Text style={[styles.pinText, p.highlight && { color: Colors.ink }]}>{p.label}</Text>
+          style={[styles.pinSpot, place(p.coord)]}>
+          <PulsePin label={p.label} highlight={p.highlight} minutesLeft={p.minutesLeft} />
         </Pressable>
       ))}
       {rider ? (
@@ -94,19 +94,10 @@ const styles = themed(() =>
       borderWidth: 3,
       borderColor: '#FFFFFF',
     },
-    pin: {
+    pinSpot: {
       position: 'absolute',
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      paddingVertical: 5,
-      paddingHorizontal: 9,
-      borderRadius: 999,
-      backgroundColor: Colors.primary,
-      transform: [{ translateX: '-50%' }, { translateY: '-100%' }],
+      transform: [{ translateX: '-50%' }, { translateY: '-80%' }],
     },
-    pinHighlight: { backgroundColor: Colors.primarySoft, borderWidth: 2, borderColor: Colors.ink },
-    pinText: { fontFamily: Fonts.extrabold, fontSize: Type.body, color: Colors.onDark },
     rider: {
       position: 'absolute',
       width: 36,

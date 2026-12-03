@@ -1,14 +1,22 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
-import { Platform, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import MapView, { Circle, Marker, Polyline } from 'react-native-maps';
 
-import { Colors, Fonts, themed, Type } from '@/constants/brand';
+import { Colors, themed } from '@/constants/brand';
 import type { LatLng } from '@/data/food';
 
 import { StandInMap } from './food-map-standin';
+import { PulsePin } from './pulse-pin';
 
-export type MapPin = { id: string; coord: LatLng; label: string; highlight?: boolean };
+export type MapPin = {
+  id: string;
+  coord: LatLng;
+  label: string;
+  highlight?: boolean;
+  /** Minutes until the food expires: the pin beats faster as it gets close. */
+  minutesLeft?: number;
+};
 
 export type FoodMapProps = {
   center: LatLng;
@@ -61,11 +69,9 @@ function RealMap({ center, spanKm, pins = [], onPinPress, radiusKm, route, rider
       </Marker>
 
       {pins.map((p) => (
-        <Marker key={p.id} coordinate={p.coord} onPress={() => onPinPress?.(p.id)} tracksViewChanges={false}>
-          <View style={[styles.pin, p.highlight && styles.pinHighlight]}>
-            <Ionicons name="restaurant" size={12} color={p.highlight ? Colors.ink : Colors.primarySoft} />
-            <Text style={[styles.pinText, p.highlight && { color: Colors.ink }]}>{p.label}</Text>
-          </View>
+        // tracksViewChanges keeps redrawing the pin, so its heartbeat shows on the map.
+        <Marker key={p.id} coordinate={p.coord} onPress={() => onPinPress?.(p.id)} tracksViewChanges>
+          <PulsePin label={p.label} highlight={p.highlight} minutesLeft={p.minutesLeft} />
         </Marker>
       ))}
 
@@ -90,17 +96,6 @@ const styles = themed(() =>
       borderWidth: 3,
       borderColor: '#FFFFFF',
     },
-    pin: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      paddingVertical: 5,
-      paddingHorizontal: 9,
-      borderRadius: 999,
-      backgroundColor: Colors.primary,
-    },
-    pinHighlight: { backgroundColor: Colors.primarySoft, borderWidth: 2, borderColor: Colors.ink },
-    pinText: { fontFamily: Fonts.extrabold, fontSize: Type.body, color: Colors.onDark },
     rider: {
       width: 36,
       height: 36,

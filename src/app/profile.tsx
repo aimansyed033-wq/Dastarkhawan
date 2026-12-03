@@ -58,7 +58,7 @@ export default function ProfileScreen() {
 
       <MenuRow icon="create-outline" label={t('editProfile')} href="/edit-profile" />
       {user.role === 'donor' ? (
-        <MenuRow icon="bicycle" label={t('volunteerAsRider')} sub={t('volunteerAsRiderSub')} href="/rider" highlight />
+        <MenuRow icon="bicycle" label={t('menuRiderMode')} sub={t('volunteerAsRiderSub')} href="/rider" highlight />
       ) : null}
       {user.role === 'donor' || user.role === 'receiver' ? (
         <MenuRow
@@ -69,7 +69,7 @@ export default function ProfileScreen() {
         />
       ) : null}
       {user.role === 'spot' ? <MenuRow icon="business-outline" label={t('spotDetails')} href="/spot-register" /> : null}
-      {user.role === 'rider' || user.role === 'donor' ? (
+      {user.role === 'rider' ? (
         <MenuRow
           icon="speedometer-outline"
           label={t('riderDetails')}

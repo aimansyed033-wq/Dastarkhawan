@@ -33,4 +33,10 @@ export function findJob(id: string | undefined) {
 export const payerKey = (payer: Payer) => `pay${payer[0].toUpperCase()}${payer.slice(1)}` as StringKey;
 /** Rider's side: who to take the money from ("Collect from family"). */
 export const collectKey = (payer: Payer) =>
-  payer === 'me' ? 'collectMe' : payer === 'split' ? 'collectSplit' : ('collectDonor' as StringKey);
+  payer === 'me'
+    ? 'collectMe'
+    : payer === 'split'
+      ? 'collectSplit'
+      : payer === 'fund'
+        ? 'collectFund'
+        : ('collectDonor' as StringKey);

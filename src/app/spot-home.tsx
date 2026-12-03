@@ -1,17 +1,23 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { Redirect, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 
+import { Greeting, StatTiles } from '@/components/board';
+import { CenterPopup } from '@/components/center-popup';
+import { successFeel } from '@/lib/haptics';
+import { PullCord } from '@/components/pull-cord';
+import { SkeletonList } from '@/components/skeleton';
 import { PrimaryButton } from '@/components/primary-button';
-import { ProfileButton } from '@/components/profile-button';
+import { MenuButton } from '@/components/side-menu';
 import { Screen } from '@/components/screen';
-import { Tag, shared } from '@/components/ui';
+import { Chip, Stepper, Tag, shared } from '@/components/ui';
 import { Colors, Fonts, Radius, themed, Type } from '@/constants/brand';
 import { formatMinutes } from '@/data/food';
 import {
   acceptSpotOffer,
+  acceptSpotOfferRider,
   declineSpotOffer,
   mySpot,
   spotOffers,
@@ -34,6 +40,10 @@ export default function SpotHomeScreen() {
   const [pickups, setPickups] = useState<SpotPickup[]>([]);
   const [busy, setBusy] = useState<string>();
   const [failed, setFailed] = useState(false);
+  // "A rider brings it": which offer is being set up, who pays, and the fare.
+  const [riderFor, setRiderFor] = useState<string>();
+  const [riderPayer, setRiderPayer] = useState<'me' | 'donor'>('me');
+  const [riderFare, setRiderFare] = useState(150);
 
   const load = useCallback(() => {
     mySpot()
@@ -56,6 +66,29 @@ export default function SpotHomeScreen() {
     }, [load]),
   );
 
+  // Food a donor just sent pops up in the middle of the screen: accept, a rider brings it, or no.
+  const [popupOffer, setPopupOffer] = useState<SpotOffer>();
+  const seenOffers = useRef<Set<string> | null>(null);
+  const offerIds = offers.map((o) => o.postId).join();
+  useEffect(() => {
+    const ids = offerIds ? offerIds.split(',') : [];
+    if (!seenOffers.current) {
+      // The first load only remembers what was already waiting.
+      if (spot !== undefined) seenOffers.current = new Set(ids);
+      return;
+    }
+    const known = seenOffers.current;
+    const arrived = ids.find((id) => !known.has(id));
+    ids.forEach((id) => known.add(id));
+    const offer = arrived ? offers.find((o) => o.postId === arrived) : undefined;
+    if (offer) {
+      successFeel();
+      setPopupOffer(offer);
+    }
+    // Only when the set of offers changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [offerIds, spot]);
+
   if (spot === null) return <Redirect href="/spot-register" />;
 
   const answer = async (offer: SpotOffer, yes: boolean) => {
@@ -72,11 +105,27 @@ export default function SpotHomeScreen() {
     }
   };
 
+  const sendRider = async (offer: SpotOffer) => {
+    setBusy(offer.postId);
+    setFailed(false);
+    try {
+      await acceptSpotOfferRider(offer.postId, riderPayer, riderFare);
+      setRiderFor(undefined);
+      load();
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(undefined);
+    }
+  };
+
   const open = pickups.filter((p) => p.status === 'accepted');
+  // Meals this hub has collected so far (handed over to it with the code).
+  const collected = pickups.filter((p) => p.status === 'done').reduce((n, p) => n + p.servings, 0);
 
   return (
-    <Screen brand back={false} right={<ProfileButton />}>
-      {spot === undefined ? <ActivityIndicator color={Colors.ink} /> : null}
+    <Screen place back={false} right={<MenuButton />} onRefresh={load}>
+      {spot === undefined ? <SkeletonList count={2} /> : null}
       {spot ? (
         <View style={[styles.spot, row]}>
           {spot.photo ? (
@@ -93,6 +142,20 @@ export default function SpotHomeScreen() {
           </View>
         </View>
       ) : null}
+
+      <Greeting name={spot?.name} />
+      <View style={[styles.tilesRow, row]}>
+        <View style={styles.tilesFlex}>
+          <StatTiles
+            tiles={[
+              { label: t('tileCollected'), value: collected, strong: true },
+              { label: t('tileOffered'), value: offers.length },
+              { label: t('tileToCollect'), value: open.length },
+            ]}
+          />
+        </View>
+        <PullCord length={78} />
+      </View>
 
       {!backendOn ? <Text style={[styles.sub, text]}>{t('spotDemoNote')}</Text> : null}
       {failed ? <Text style={[styles.error, text]}>{t('errNetwork')}</Text> : null}
@@ -147,6 +210,42 @@ export default function SpotHomeScreen() {
               />
             </View>
           </View>
+          {riderFor === o.postId ? (
+            <View style={styles.riderBox}>
+              <Text style={[styles.title, text]}>{t('hubRiderWhoPays')}</Text>
+              <View style={[styles.chips, row]}>
+                {(
+                  [
+                    ['me', 'hubPayUs'],
+                    ['donor', 'payDonor'],
+                  ] as const
+                ).map(([id, label]) => (
+                  <Chip key={id} label={t(label)} selected={riderPayer === id} onPress={() => setRiderPayer(id)} />
+                ))}
+              </View>
+              <Stepper
+                value={riderFare}
+                prefix={t('rsShort')}
+                minusLabel={t('fewer')}
+                plusLabel={t('more')}
+                onMinus={() => setRiderFare((f) => Math.max(0, f - 10))}
+                onPlus={() => setRiderFare((f) => Math.min(5000, f + 10))}
+              />
+              <PrimaryButton
+                label={t('hubRiderConfirm')}
+                loading={busy === o.postId}
+                disabled={!!busy}
+                onPress={() => sendRider(o)}
+              />
+            </View>
+          ) : (
+            <PrimaryButton
+              label={t('hubRiderBring')}
+              variant="outline"
+              disabled={!!busy}
+              onPress={() => setRiderFor(o.postId)}
+            />
+          )}
         </View>
       ))}
 
@@ -157,6 +256,20 @@ export default function SpotHomeScreen() {
             {p.dish} · {t('servingsN', { n: p.servings })}
           </Text>
           <Text style={[styles.sub, text]}>{p.donorName}</Text>
+          {p.delivery ? (
+            <Text style={[styles.title, text]}>
+              {t(
+                p.stage === 'assigned'
+                  ? 'hubRiderComing'
+                  : p.stage === 'picked'
+                    ? 'hubRiderPicked'
+                    : p.stage === 'arrived'
+                      ? 'hubRiderArrived'
+                      : 'hubRiderLooking',
+                { name: p.riderName ?? '' },
+              )}
+            </Text>
+          ) : null}
           {p.address ? <Text style={[styles.title, text]}>{p.address}</Text> : null}
           {p.code ? (
             <View style={styles.codeBox}>
@@ -166,6 +279,45 @@ export default function SpotHomeScreen() {
           ) : null}
         </View>
       ))}
+      <CenterPopup
+        visible={!!popupOffer}
+        icon="fast-food"
+        title={popupOffer ? t('hubPopTitle', { dish: popupOffer.dish }) : ''}
+        message={
+          popupOffer
+            ? `${t('servingsN', { n: popupOffer.servings })} · ${popupOffer.donorName} · ${popupOffer.area}`
+            : undefined
+        }
+        onClose={() => setPopupOffer(undefined)}>
+        {popupOffer ? (
+          <>
+            <PrimaryButton
+              label={t('spotAccept')}
+              loading={busy === popupOffer.postId}
+              onPress={async () => {
+                await answer(popupOffer, true);
+                setPopupOffer(undefined);
+              }}
+            />
+            <PrimaryButton
+              label={t('hubRiderBring')}
+              variant="outline"
+              onPress={() => {
+                setRiderFor(popupOffer.postId);
+                setPopupOffer(undefined);
+              }}
+            />
+            <PrimaryButton
+              label={t('decline')}
+              variant="outline"
+              onPress={async () => {
+                await answer(popupOffer, false);
+                setPopupOffer(undefined);
+              }}
+            />
+          </>
+        ) : null}
+      </CenterPopup>
     </Screen>
   );
 }
@@ -191,6 +343,8 @@ const styles = themed(() =>
     spotName: { fontFamily: Fonts.extrabold, fontSize: Type.title, color: Colors.onDark },
     spotSub: { fontFamily: Fonts.regular, fontSize: Type.body, color: Colors.onDarkMuted },
     flex: { flex: 1, gap: 3 },
+    tilesRow: { alignItems: 'flex-start', gap: 4 },
+    tilesFlex: { flex: 1 },
     flex2: { flex: 2 },
     section: { fontFamily: Fonts.extrabold, fontSize: Type.title, color: Colors.ink },
     empty: { alignItems: 'center', gap: 8, paddingVertical: 20 },
@@ -203,6 +357,8 @@ const styles = themed(() =>
     sub: { fontFamily: Fonts.regular, fontSize: Type.body, lineHeight: 18, color: Colors.muted },
     error: { fontFamily: Fonts.semibold, fontSize: Type.body, color: Colors.danger },
     actions: { gap: 8 },
+    riderBox: { gap: 10, padding: 10, borderRadius: Radius.sm, backgroundColor: Colors.accentSoft },
+    chips: { gap: 8, flexWrap: 'wrap' },
     codeBox: { backgroundColor: Colors.primary, borderRadius: Radius.sm, padding: 12, gap: 4 },
     codeLabel: { fontFamily: Fonts.semibold, fontSize: Type.body, color: Colors.onDarkMuted },
     code: { fontFamily: Fonts.extrabold, fontSize: 26, letterSpacing: 6, color: Colors.onDark },

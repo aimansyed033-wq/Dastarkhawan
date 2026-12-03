@@ -173,7 +173,7 @@ export async function declineOffer(offerId: string) {
 }
 
 /** Donor: "I won't pay the rider" (payer → 'me') or agree again. Only until a rider is chosen. */
-export async function setDeliveryPayer(requestId: string, payer: 'donor' | 'me' | 'split') {
+export async function setDeliveryPayer(requestId: string, payer: 'donor' | 'me' | 'split' | 'fund') {
   const { error } = await db().rpc('set_delivery_payer', { req: requestId, new_payer: payer });
   if (error) throw error;
 }

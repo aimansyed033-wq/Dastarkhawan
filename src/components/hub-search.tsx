@@ -1,118 +1,48 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text } from 'react-native';
 
 import { Colors, Fonts, Radius, themed, Type } from '@/constants/brand';
-import { listSpots, type FoodSpot } from '@/data/spots';
 import { useLanguage } from '@/i18n/language';
+import { tapFeel } from '@/lib/haptics';
 
 /**
- * Donor home: search Food hubs (NGOs, langars). Matching hubs show up below while typing
- * ("AL" → Alfalah); the keyboard's search key opens the map with every match.
+ * A search bar that isn't typed into here: tapping it opens the full search page (like
+ * Foodpanda), with Popular, Recent searches and Popular searches.
+ * kind="hubs" on the donor home (Food hubs), kind="food" on the receiver's (food nearby).
  */
-export function HubSearch() {
+export function SearchBar({ kind }: { kind: 'food' | 'hubs' }) {
   const { t, text, row } = useLanguage();
-  const [query, setQuery] = useState('');
-  const [hubs, setHubs] = useState<FoodSpot[]>();
-
-  // Hubs are loaded once, the first time the field is used.
-  const load = () => {
-    if (hubs) return;
-    listSpots()
-      .then(setHubs)
-      .catch(() => setHubs([]));
-  };
-
-  const needle = query.trim().toLowerCase();
-  const matches = needle
-    ? (hubs ?? []).filter((h) => `${h.name} ${h.address}`.toLowerCase().includes(needle)).slice(0, 5)
-    : [];
-
-  const open = (q: string) => {
-    setQuery('');
-    router.push({ pathname: '/spots', params: q ? { q } : {} });
-  };
-
+  const label = kind === 'food' ? t('searchFood') : t('searchHubs');
   return (
-    <View style={styles.wrap}>
-      <View style={[styles.search, row]}>
-        <Ionicons name="search" size={18} color={Colors.muted} />
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          onFocus={load}
-          placeholder={t('spotSearchPlaceholder')}
-          placeholderTextColor={Colors.placeholder}
-          accessibilityLabel={t('spotSearchLabel')}
-          returnKeyType="search"
-          onSubmitEditing={() => open(query.trim())}
-          style={[styles.input, text]}
-        />
-        {query ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('cancelLabel')}
-            hitSlop={8}
-            onPress={() => setQuery('')}>
-            <Ionicons name="close-circle" size={18} color={Colors.muted} />
-          </Pressable>
-        ) : null}
-      </View>
-
-      {matches.length ? (
-        <View style={styles.list}>
-          {matches.map((h, i) => (
-            <Pressable
-              key={h.id}
-              accessibilityRole="button"
-              onPress={() => open(h.name)}
-              style={({ pressed }) => [styles.item, row, i > 0 && styles.itemLine, pressed && { opacity: 0.7 }]}>
-              <Ionicons name="business-outline" size={18} color={Colors.ink} />
-              <View style={styles.flex}>
-                <Text style={[styles.name, text]} numberOfLines={1}>
-                  {h.name}
-                </Text>
-                <Text style={[styles.address, text]} numberOfLines={1}>
-                  {h.address}
-                </Text>
-              </View>
-            </Pressable>
-          ))}
-        </View>
-      ) : needle && hubs ? (
-        <Text style={[styles.none, text]}>{t('spotsEmpty')}</Text>
-      ) : null}
-    </View>
+    <Pressable
+      accessibilityRole="search"
+      accessibilityLabel={label}
+      onPress={() => {
+        tapFeel();
+        router.push({ pathname: '/search', params: { kind } });
+      }}
+      style={({ pressed }) => [styles.bar, row, pressed && { opacity: 0.8 }]}>
+      <Ionicons name="search" size={18} color={Colors.muted} />
+      <Text style={[styles.placeholder, text]} numberOfLines={1}>
+        {label}
+      </Text>
+    </Pressable>
   );
 }
 
 const styles = themed(() =>
   StyleSheet.create({
-    wrap: { gap: 6 },
-    search: {
+    bar: {
       alignItems: 'center',
       gap: 8,
-      height: 48,
+      height: 46,
       paddingHorizontal: 14,
       borderRadius: Radius.pill,
       borderWidth: 1,
       borderColor: Colors.line,
       backgroundColor: Colors.surface,
     },
-    input: { flex: 1, height: '100%', fontFamily: Fonts.semibold, fontSize: Type.body, color: Colors.ink },
-    list: {
-      borderRadius: Radius.sm,
-      borderWidth: 1,
-      borderColor: Colors.line,
-      backgroundColor: Colors.surface,
-      overflow: 'hidden',
-    },
-    item: { alignItems: 'center', gap: 10, paddingVertical: 10, paddingHorizontal: 12 },
-    itemLine: { borderTopWidth: 1, borderTopColor: Colors.line },
-    flex: { flex: 1, gap: 1 },
-    name: { fontFamily: Fonts.bold, fontSize: Type.body, color: Colors.ink },
-    address: { fontFamily: Fonts.regular, fontSize: 12, color: Colors.muted },
-    none: { fontFamily: Fonts.regular, fontSize: 12, color: Colors.muted, paddingHorizontal: 12 },
+    placeholder: { flex: 1, fontFamily: Fonts.semibold, fontSize: Type.body, color: Colors.placeholder },
   }),
 );

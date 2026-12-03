@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { useAuth } from '@/auth/auth';
+import { Celebrate } from '@/components/celebrate';
 import { PrimaryButton } from '@/components/primary-button';
 import { DeletePost } from '@/components/delete-post';
 import { DonorRiderOffers, PayerNote } from '@/components/donor-delivery';
@@ -110,6 +111,7 @@ function RequestCard({ post, request }: { post: DonorPost; request: ClaimRequest
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [sending, setSending] = useState(false);
+  const [celebrate, setCelebrate] = useState(0);
   const sms = request.channel === 'sms';
   // Delivery: a rider collects and checks the family's code, so the donor only follows along.
   const delivery = request.mode === 'delivery';
@@ -178,7 +180,9 @@ function RequestCard({ post, request }: { post: DonorPost; request: ClaimRequest
 
   const confirm = () =>
     run(async () => {
-      setWrong(!(await complete(post.id, request.id, code)));
+      const ok = await complete(post.id, request.id, code);
+      setWrong(!ok);
+      if (ok) setCelebrate(request.servings);
     });
 
   return (
@@ -282,6 +286,7 @@ function RequestCard({ post, request }: { post: DonorPost; request: ClaimRequest
         </View>
       ) : null}
       {failed ? <Text style={[styles.error, text]}>{t('errNetwork')}</Text> : null}
+      <Celebrate people={celebrate} onDone={() => setCelebrate(0)} />
     </View>
   );
 }

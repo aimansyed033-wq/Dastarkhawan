@@ -29,9 +29,11 @@ export type ClaimRequest = {
   riderName?: string;
   /** Delivery: the rider fare offered, and who the receiver asked to pay it. */
   fare?: number;
-  payer?: 'donor' | 'me' | 'split';
+  payer?: 'donor' | 'me' | 'split' | 'fund';
   /** The donor said no to this (the receiver pays instead). Needs fix-007. */
   declinedPayer?: 'donor' | 'split';
+  /** How far the family is from the food, in km (fix-016). Missing for SMS and older requests. */
+  km?: number;
 };
 
 export type DonorPost = {
@@ -64,6 +66,10 @@ export type DonationsValue = {
   /** "remote" = shared database, "local" = demo data on this phone only. */
   mode: 'local' | 'remote';
   posts: DonorPost[];
+  /** First load from the database still running (for skeletons). */
+  loading: boolean;
+  /** Fetch again now (pull to refresh). */
+  reload: () => Promise<void>;
   /** Returns the new post's id. Throws if it could not be saved. */
   addPost: (input: NewPost, donorName: string, coord?: LatLng) => Promise<string>;
   /** Deletes the donor's own post (and the requests for it). */

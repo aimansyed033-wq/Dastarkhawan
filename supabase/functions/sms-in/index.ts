@@ -7,6 +7,8 @@
 //        food anywhere is still sent, with how many km away it is.
 //   <area> <city>  e.g. "Samanabad Multan"  → that city; it is remembered for this phone.
 //   1   (or "1 3") → ask the donor for food no. 1 (for 3 people); the donor sees it in the app
+//   1 R (or "1 3 R") → the same, but a rider brings it home; the ride fund pays the rider
+//   PATA <address> → where the rider should bring it (asked for after "1 R")
 //   MADAD / HELP   → how to use it
 // When the donor accepts, the "sms-send" function texts the address and the 4-digit code.
 //
@@ -24,7 +26,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 // Dish and area names stay as the donor typed them.
 type Item = { dish: string; people: number; place: string; km?: number };
 const TEXT = {
-  help: 'دسترخوان\n\nکھانا ڈھونڈنے کے لیے اپنے علاقے کا نام بھیجیں۔\n\nمثال: Samanabad\n\nدوسرا شہر ہو تو ساتھ لکھیں، جیسے: Samanabad Multan',
+  help: 'دسترخوان\n\nکھانا ڈھونڈنے کے لیے اپنے علاقے کا نام بھیجیں۔\n\nمثال: Samanabad\n\nدوسرا شہر ہو تو ساتھ لکھیں، جیسے: Samanabad Multan\n\nکھانا گھر منگوانا ہو تو نمبر کے ساتھ R لکھیں، جیسے: 1 R',
   list: (where: string, items: Item[], far: boolean, header?: string) =>
     `دسترخوان\n${header ?? (far ? `${where} کے قریب کھانا نہیں ملا۔ سب سے قریب یہ ہے:` : `${where} کے قریب کھانا:`)}\n\n` +
     items
@@ -33,7 +35,7 @@ const TEXT = {
           `${i + 1}) ${it.dish}\n${forPeople(it.people)}\nجگہ: ${it.place}${it.km != null ? ` (${kmText(it.km)})` : ''}`,
       )
       .join('\n\n') +
-    '\n\nکھانا لینے کے لیے صرف اس کا نمبر بھیجیں۔\nمثال: 1\n\nاگر آپ 3 لوگ ہیں تو بھیجیں: 1 3',
+    '\n\nکھانا لینے کے لیے صرف اس کا نمبر بھیجیں۔\nمثال: 1\n\nاگر آپ 3 لوگ ہیں تو بھیجیں: 1 3\n\nگھر پر منگوانے کے لیے: 1 R',
   noFood: 'دسترخوان\n\nابھی کہیں بھی کھانا موجود نہیں۔\nتھوڑی دیر بعد اپنے علاقے کا نام دوبارہ بھیجیں۔',
   /** The area wasn't found, so the food nearest the city centre is listed instead. */
   roughHeader: (area: string, city: string) => `"${area}" نقشے پر نہیں ملا۔\n${city} میں یہ کھانا موجود ہے:`,
@@ -43,6 +45,13 @@ const TEXT = {
   already: 'دسترخوان\n\nآپ اس کھانے کے لیے پہلے ہی کہہ چکے ہیں۔\nڈونر کے جواب کا انتظار کریں۔',
   sent: (dish: string, n: number) =>
     `دسترخوان\n\nآپ کی درخواست ڈونر کو بھیج دی گئی ہے:\n${dish}، ${forPeople(n)}\n\nڈونر مان گیا تو آپ کو پتہ اور ایک کوڈ SMS میں ملے گا۔`,
+  sentRider: (dish: string, n: number, fund: boolean) =>
+    `دسترخوان\n\nآپ کی درخواست ڈونر کو بھیج دی گئی ہے:\n${dish}، ${forPeople(n)}\n\n` +
+    `رائیڈر کھانا آپ کے گھر لائے گا${fund ? '۔ کرایہ رائیڈ فنڈ دے گا' : ''}۔\n\n` +
+    'اب اپنا پتہ بھیجیں، شروع میں PATA لکھیں۔\nمثال: PATA مکان 5، گلی 3، اچھرہ',
+  addressSaved:
+    'دسترخوان\n\nآپ کا پتہ مل گیا۔\nڈونر مان گیا تو رائیڈر یہیں کھانا لائے گا، اور آپ کو ایک کوڈ SMS میں ملے گا۔',
+  noRiderRequest: 'دسترخوان\n\nپہلے کھانے کا نمبر اور R بھیجیں۔\nمثال: 1 R',
   limited: 'دسترخوان\n\nآپ نے بہت زیادہ پیغام بھیجے ہیں۔\nایک گھنٹے بعد دوبارہ کوشش کریں۔',
 };
 
@@ -125,7 +134,14 @@ async function answer(phone: string, body: string): Promise<string> {
   const first = (words[0] ?? '').toUpperCase();
 
   if (!words.length || ['MADAD', 'HELP', 'مدد'].includes(first)) return TEXT.help;
-  if (/^\d+$/.test(first)) return requestFood(phone, Number(first), Number(words[1] ?? 1));
+  // "PATA house 5, street 3": where the rider should bring the food.
+  if (['PATA', 'پتہ', 'پتا'].includes(first)) return saveDropAddress(phone, body.trim().replace(/^\S+\s*/, ''));
+  if (/^\d+$/.test(first)) {
+    // "1", "1 3", "1 R", "1 3 R": R (or RIDER / رائیڈر) anywhere asks for delivery.
+    const rider = words.slice(1).some((w) => ['R', 'RIDER', 'رائیڈر'].includes(w.toUpperCase()));
+    const people = words.slice(1).find((w) => /^\d+$/.test(w));
+    return requestFood(phone, Number(first), Number(people ?? 1), rider);
+  }
   // Just "Ichhra" (or "KHANA Ichhra"): everything after the keyword is the area.
   const rest = KEYWORDS.includes(first) ? words.slice(1) : words;
   const area = rest.join(' ').slice(0, 60);
@@ -353,7 +369,7 @@ function kmText(km: number) {
 }
 
 // "1" or "1 3": the donor of food no. 1 gets a request (for 3 people).
-async function requestFood(phone: string, choice: number, people: number): Promise<string> {
+async function requestFood(phone: string, choice: number, people: number, rider = false): Promise<string> {
   const since = new Date(Date.now() - LIST_MINUTES * 60_000).toISOString();
   const { data: session } = await db
     .from('sms_sessions')
@@ -369,7 +385,7 @@ async function requestFood(phone: string, choice: number, people: number): Promi
 
   const { data: post } = await db
     .from('food_posts')
-    .select('id, dish, remaining, expires_at')
+    .select('id, dish, remaining, expires_at, lat, lng')
     .eq('id', postId)
     .maybeSingle();
   if (!post || post.remaining < 1 || Date.parse(post.expires_at) <= Date.now()) return TEXT.gone;
@@ -384,18 +400,58 @@ async function requestFood(phone: string, choice: number, people: number): Promi
   if (open?.length) return TEXT.already;
 
   const servings = Math.max(1, Math.min(MAX_SERVINGS, post.remaining, Number.isFinite(people) ? people : 1));
-  const { error } = await db.from('claim_requests').insert({
-    post_id: postId,
-    channel: 'sms',
-    area: session.area,
-    servings,
-    phone,
-  });
+  const base = { post_id: postId, channel: 'sms', area: session.area, servings, phone };
+
+  if (!rider) {
+    const { error } = await db.from('claim_requests').insert(base);
+    if (error) {
+      console.error('[sms-in] could not save request', error);
+      return TEXT.gone;
+    }
+    return TEXT.sent(post.dish, servings);
+  }
+
+  // Delivery: a fair fare from the distance, paid by the ride fund (the family can't pay).
+  // If the fund is short right now, the donor is asked to pay instead.
+  const { city } = await cityFor(phone, session.area);
+  const home = await findPlace(session.area, city).catch(() => null);
+  const km = home && post.lat != null && post.lng != null ? distanceKm(home, { lat: post.lat, lng: post.lng }) : 3;
+  const fare = Math.min(1500, Math.max(100, Math.round((60 + km * 30) / 10) * 10));
+  const delivery = { ...base, mode: 'delivery', fare, drop_lat: home?.lat ?? null, drop_lng: home?.lng ?? null };
+  let fund = true;
+  let { error } = await db.from('claim_requests').insert({ ...delivery, payer: 'fund' });
   if (error) {
-    console.error('[sms-in] could not save request', error);
+    console.log('[sms-in] ride fund could not take it, asking the donor', error.message);
+    fund = false;
+    ({ error } = await db.from('claim_requests').insert({ ...delivery, payer: 'donor' }));
+  }
+  if (error) {
+    console.error('[sms-in] could not save delivery request', error);
     return TEXT.gone;
   }
-  return TEXT.sent(post.dish, servings);
+  return TEXT.sentRider(post.dish, servings, fund);
+}
+
+/** "PATA ..." → saved on this phone's latest delivery request that has no address yet. */
+async function saveDropAddress(phone: string, address: string): Promise<string> {
+  const clean = address.replace(/\s+/g, ' ').trim().slice(0, 160);
+  if (clean.length < 3) return TEXT.noRiderRequest;
+  const { data: open } = await db
+    .from('claim_requests')
+    .select('id')
+    .eq('phone', phone)
+    .eq('mode', 'delivery')
+    .in('status', ['new', 'accepted'])
+    .order('created_at', { ascending: false })
+    .limit(1);
+  const id = open?.[0]?.id;
+  if (!id) return TEXT.noRiderRequest;
+  const { error } = await db.from('claim_requests').update({ drop_address: clean }).eq('id', id);
+  if (error) {
+    console.error('[sms-in] could not save address', error);
+    return TEXT.noRiderRequest;
+  }
+  return TEXT.addressSaved;
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
