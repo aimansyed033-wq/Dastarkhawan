@@ -46,3 +46,14 @@ Only needed to run Dastarkhawan with a real backend. Without it, the app runs in
 - The app only ever uses the **publishable** key. Row level security protects the data.
 - The SMS functions read their secrets from **Edge Functions → Secrets**, never from this repo.
   See `SMS_GATEWAY_SETUP.md`.
+
+## AI food photo check (optional, free)
+
+1. Open **aistudio.google.com** → **Get API key** → create a key (free tier, no card needed).
+2. Supabase → **Edge Functions → Secrets** → add `GEMINI_API_KEY` with that key. Never put it in the
+   app or in this repo.
+3. **Edge Functions → Deploy a new function → Via editor** → name **`food-photo-check`** → paste
+   all of `supabase/functions/food-photo-check/index.ts` → **Deploy**. Leave **Verify JWT on**:
+   only signed-in users of the app can call it.
+4. In the app, open **Share extra food** and add a photo. If something is wrong, Supabase →
+   Edge Functions → `food-photo-check` → **Logs** says why (for example a missing key).

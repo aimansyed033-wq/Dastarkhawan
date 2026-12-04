@@ -142,10 +142,205 @@ async function answer(phone: string, body: string): Promise<string> {
     const people = words.slice(1).find((w) => /^\d+$/.test(w));
     return requestFood(phone, Number(first), Number(people ?? 1), rider);
   }
+  // A sentence in the family's own words ("samnabad mein 3 log", "mujhe ichra me khana chahiye"):
+  // the AI reads it. If it can't (busy, no key), the old rule below still answers.
+  if (looksLikeSentence(words)) {
+    const read = await understand(body);
+    if (read) {
+      console.log('[sms-in] AI read:', JSON.stringify(read));
+      if (read.intent === 'choose' && read.choice > 0) {
+        return requestFood(phone, read.choice, read.people || 1, read.rider);
+      }
+      if (read.intent === 'address' && read.address) return saveDropAddress(phone, read.address);
+      if (read.intent === 'help') return TEXT.help;
+      if (read.intent === 'find' && read.area) {
+        return foodList(phone, [read.area, read.city].filter(Boolean).join(' '), read.people);
+      }
+    }
+  }
   // Just "Ichhra" (or "KHANA Ichhra"): everything after the keyword is the area.
   const rest = KEYWORDS.includes(first) ? words.slice(1) : words;
   const area = rest.join(' ').slice(0, 60);
   return area ? foodList(phone, area) : TEXT.help;
+}
+
+// ── AI: reading an SMS written in the family's own words (Google Gemini, free tier) ─────
+// Only the message text is sent, never the phone number. Rules answer clear messages first,
+// so the AI is asked only when a message is a sentence, or an area isn't found on the map.
+
+/** Words that show a message is a sentence, not just an area name. */
+const FILLER = new Set([
+  'MEIN',
+  'MEN',
+  'ME',
+  'MAI',
+  'MAIN',
+  'MY',
+  'MUJHE',
+  'MUJHY',
+  'HUM',
+  'HAM',
+  'HUMEN',
+  'HAMEN',
+  'CHAHIYE',
+  'CHAHYE',
+  'CHAHIE',
+  'CHAIYE',
+  'LOG',
+  'LOGON',
+  'LOGO',
+  'BANDE',
+  'AFRAD',
+  'KE',
+  'KA',
+  'KI',
+  'LIYE',
+  'PLEASE',
+  'PLZ',
+  'PLS',
+  'GHAR',
+  'BHEJ',
+  'BHEJO',
+  'BHEJDO',
+  'DO',
+  'DE',
+  'DEDO',
+  'HAI',
+  'HAIN',
+  'HE',
+  'HY',
+  'KOI',
+  'NEED',
+  'WANT',
+  'IN',
+  'AT',
+  'NEAR',
+  'PASS',
+  'PAAS',
+  'QAREEB',
+  'AREA',
+  'WALA',
+  'WALI',
+  'میں',
+  'مجھے',
+  'ہمیں',
+  'چاہیے',
+  'لوگ',
+  'لوگوں',
+  'افراد',
+  'کے',
+  'کی',
+  'کا',
+  'لیے',
+  'گھر',
+  'بھیج',
+  'دیں',
+  'ہے',
+  'ہیں',
+]);
+function looksLikeSentence(words: string[]) {
+  return words.length >= 3 || words.some((w) => FILLER.has(w.toUpperCase()) || FILLER.has(w));
+}
+
+type SmsRead = {
+  intent: 'find' | 'choose' | 'address' | 'help' | 'unknown';
+  area: string;
+  city: string;
+  people: number;
+  choice: number;
+  rider: boolean;
+  address: string;
+};
+
+/** Built when first needed (the city list is defined further down). */
+const smsSystem = () => `You read SMS messages that families in Pakistan send to Dastarkhawan, a free \
+food-sharing service, from basic keypad phones. Messages are short and often misspelled, in Roman \
+Urdu, Urdu script, English or a mix. Fill every field:
+- intent: "find" if they name a place to find free food near (e.g. "samnabad mein 3 log",
+  "mujhe ichra me khana chahiye"); "choose" if they pick a food from a numbered list we sent
+  ("pehla wala", "2 number", "number 1 bhej do"); "address" if they send their home address for a
+  delivery; "help" if they greet or ask how it works; otherwise "unknown".
+- area: the neighbourhood or place, spelled the usual way in English letters
+  (Samanabad, Ichhra, Gulberg III, Model Town, Shahdara). Empty if none.
+- city: one of ${Object.keys(CITIES).join(', ')} in lowercase, only if the message names it. Else empty.
+- people: how many people need food, 1 to 15, if they say it. Else 0.
+- choice: the food number they pick, only for intent "choose". Else 0.
+- rider: true only if they ask for it to be brought or delivered home (ghar pe, bhej do, delivery).
+- address: for intent "address", the address as written. Else empty.`;
+
+const SMS_SCHEMA = {
+  type: 'object',
+  properties: {
+    intent: { type: 'string', enum: ['find', 'choose', 'address', 'help', 'unknown'] },
+    area: { type: 'string' },
+    city: { type: 'string' },
+    people: { type: 'integer' },
+    choice: { type: 'integer' },
+    rider: { type: 'boolean' },
+    address: { type: 'string' },
+  },
+  required: ['intent', 'area', 'city', 'people', 'choice', 'rider', 'address'],
+};
+
+/** Free-tier models that answer this; a busy one hands over to the next. */
+const AI_MODELS = [env('GEMINI_MODEL') || 'gemini-3.6-flash', 'gemini-4-hydrogen', 'gemini-3.8-flash'].filter(
+  (m, i, all) => all.indexOf(m) === i,
+);
+const AI_BUSY = [429, 500, 502, 503, 504];
+
+/** What the SMS means, or null when the AI can't answer (no key, all models busy, an error). */
+async function understand(text: string): Promise<SmsRead | null> {
+  const key = env('GEMINI_API_KEY');
+  if (!key) return null;
+  for (const model of AI_MODELS) {
+    try {
+      const res = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key, 'Api-Revision': '2026-05-20' },
+        body: JSON.stringify({
+          model,
+          system_instruction: smsSystem(),
+          input: text.slice(0, 300),
+          response_format: { type: 'text', mime_type: 'application/json', schema: SMS_SCHEMA },
+          store: false,
+        }),
+        signal: AbortSignal.timeout(12000),
+      });
+      if (AI_BUSY.includes(res.status)) {
+        console.warn('[sms-in] AI', model, 'busy', res.status);
+        continue;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        console.error('[sms-in] AI error', res.status, JSON.stringify(data).slice(0, 300));
+        return null;
+      }
+      let out = '';
+      for (const step of data.steps ?? []) {
+        if (step.type !== 'model_output') continue;
+        for (const part of step.content ?? []) if (part.type === 'text' && part.text) out += part.text;
+      }
+      const r = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1));
+      const city = String(r.city ?? '').toLowerCase();
+      return {
+        intent: ['find', 'choose', 'address', 'help'].includes(r.intent) ? r.intent : 'unknown',
+        area: String(r.area ?? '')
+          .trim()
+          .slice(0, 60),
+        city: CITIES[city] ? city : '',
+        people: Math.min(MAX_SERVINGS, Math.max(0, Math.round(Number(r.people) || 0))),
+        choice: Math.max(0, Math.round(Number(r.choice) || 0)),
+        rider: !!r.rider,
+        address: String(r.address ?? '')
+          .trim()
+          .slice(0, 200),
+      };
+    } catch (e) {
+      console.error('[sms-in] AI failed', model, e instanceof Error ? e.message : e);
+      return null;
+    }
+  }
+  return null;
 }
 
 // ── Finding food near an area (like inDrive: start close, widen step by step) ─────
@@ -200,11 +395,24 @@ async function cityFor(phone: string, area: string): Promise<{ city: string; pla
   return { city: data?.city && CITIES[data.city] ? data.city : DEFAULT_CITY, place: area };
 }
 
-async function foodList(phone: string, area: string): Promise<string> {
-  const { city, place } = await cityFor(phone, area);
+async function foodList(phone: string, area: string, people = 0): Promise<string> {
+  const named = await cityFor(phone, area);
+  const city = named.city;
+  let place = named.place;
+  let found = await findPlace(place, city);
+  // Not on the map: maybe a spelling ("samnabad"). The AI suggests the usual spelling; try once more.
+  if (!found) {
+    const fixed = await understand(place);
+    if (fixed?.area && fixed.area.toLowerCase() !== place.toLowerCase()) {
+      const again = await findPlace(fixed.area, city);
+      console.log(`[sms-in] AI spelling: "${place}" -> "${fixed.area}" ${again ? 'found' : 'still not found'}`);
+      if (again) {
+        found = again;
+        place = fixed.area;
+      }
+    }
+  }
   const where = `${place}، ${CITIES[city]?.ur ?? city}`;
-
-  const found = await findPlace(place, city);
   if (!found) console.log(`[sms-in] place not found on map: ${place} (${city}), using the city centre`);
   const centre = CITIES[city] ?? CITIES.lahore;
   const here = found ?? { lat: centre.lat, lng: centre.lng };
@@ -252,12 +460,16 @@ async function foodList(phone: string, area: string): Promise<string> {
     post_ids: picked.map((x) => x.post.id),
     updated_at: new Date().toISOString(),
   });
-  return TEXT.list(
+  const reply = TEXT.list(
     where,
     picked.map((x) => ({ dish: x.post.dish, people: x.post.remaining, place: x.post.area, km: x.km })),
     far,
     found ? undefined : TEXT.roughHeader(place, CITIES[city]?.ur ?? city),
   );
+  // They already said how many: show their own number in the example ("1 3" for 3 people).
+  return people > 1
+    ? reply.replace('اگر آپ 3 لوگ ہیں تو بھیجیں: 1 3', `آپ ${people} لوگ ہیں تو بھیجیں: 1 ${people}`)
+    : reply;
 }
 
 /**

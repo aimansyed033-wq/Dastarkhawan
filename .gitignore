@@ -43,3 +43,6 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Firebase app config (only the APK build needs it; EAS still uploads it)
+google-services.json

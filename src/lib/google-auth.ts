@@ -74,7 +74,7 @@ export async function signInWithGoogle(): Promise<'ok' | 'cancel' | 'error'> {
     GOOGLE_REDIRECT,
     Platform.OS === 'android' ? { createTask: false } : {},
   );
-  if (__DEV__) console.log('[google] browser closed:', result.type, 'url' in result ? result.url.split(/[?#]/)[0] : '');
+  if (__DEV__) console.log('[google] browser closed:', result.type, 'url' in result && result.url ? result.url.split(/[?#]/)[0] : '');
   if (result.type !== 'success') return 'cancel';
   const ok = await sessionFromUrl(result.url);
   if (__DEV__) console.log('[google] session saved:', ok);

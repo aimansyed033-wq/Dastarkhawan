@@ -181,6 +181,96 @@ Collects the food and gives the code. Done.
 
 ---
 
+## AI food photo check
+
+When a donor adds a photo on **Share extra food**, **Google Gemini** (`gemini-3.6-flash`, a
+vision model on Gemini's free tier) looks at it in a couple of seconds and:
+
+- **fills in the dish name** (in English or Urdu, following the app's language) and **roughly
+  how many people it can feed**, so a donor at a wedding hall doesn't have to count;
+- **stops the post if the photo isn't food** (a selfie, a screenshot, an empty plate);
+- **warns if the food looks spoiled** (mould, flies, burnt or dried-out patches) and un-ticks the
+  "safe to eat" box, so the donor has to look again and confirm it themselves.
+
+### How it works
+- The app sends the photo to a **Supabase Edge Function** (`food-photo-check`), never straight to
+  the AI, so the API key stays on the server.
+- The function calls the **Gemini Interactions API** with the image, a short instruction written
+  for food in Pakistan, and a **fixed JSON schema** (`is_food`, `dish_en`, `dish_ur`, `servings`,
+  `looks_spoiled`, `concern`), so the answer always has the same shape and can be checked.
+- **When a model is busy** (Google's "high demand" error, which we hit in testing), the function
+  moves on to the next free model (`gemini-4-hydrogen`, then `gemini-3.8-flash`) instead of failing.
+- Requests are sent with `store: false`, so Google doesn't keep the interaction for later use in
+  the API.
+- **Why Gemini:** it has a free tier that can read images, which keeps a student project at
+  zero cost. The model can be changed with one setting (`GEMINI_MODEL`).
+
+### Limits, honestly
+- **A photo can't prove food is safe.** The check can only catch what is visible; the donor still
+  confirms safety, and the family still checks the food. "Looks fine" is a suggestion, not a promise.
+- **Servings are an estimate** from the size of the pot or tray in the picture. The donor can
+  change the number, and it is often off for very large or very small amounts.
+- **Unusual dishes** may get a generic name ("Rice dish"). The donor can edit it.
+- **Free tier:** it has rate limits, and on the free tier Google may use requests to improve its
+  products. A paid key removes both.
+- **No internet, or the function not set up:** the card says the photo couldn't be checked, and
+  posting still works as before. Demo mode (no backend) skips the check.
+
+### Testing it
+| Photo | Expected |
+|---|---|
+| A pot of biryani | "Looks like Chicken biryani, enough for about 8 people"; dish and number filled in |
+| A plate of daal and roti | Dish filled in, a small number of servings |
+| A selfie or a screenshot | "This photo doesn't look like food"; Post is blocked until the photo changes |
+| Food with visible mould | "The food in this photo may not be fresh"; safety box un-ticked |
+| Airplane mode | "Couldn't check the photo right now. You can still post." |
+
+---
+
+## AI for SMS: families can write in their own words
+
+A family with a keypad phone doesn't have to learn a format. When an SMS is a sentence
+(`samnabad mein 3 log`, `mujhe ichra me khana chahiye`, `pehla wala bhej do`, or Urdu script),
+**Google Gemini** reads it and works out the **area (spelled correctly), the city, how many people,
+which food they picked, and whether they want a rider**. A misspelt area that isn't found on the
+map (`samnabad`) is corrected by the AI and looked up once more.
+
+| SMS from a family | What the AI understands | What happens |
+|---|---|---|
+| `samnabad mein 3 log` | find food · Samanabad · 3 people | nearest 3 foods, with "send 1 3" for 3 people |
+| `mujhe ichra me khana chahiye` | find food · Ichhra | nearest 3 foods in Urdu |
+| `pehla wala bhej do` | choose food 1 · rider | request sent, rider asked for |
+| `samnabad` (one word, misspelt) | spelling → Samanabad | found on the map, list sent |
+
+**Clear messages never wait for the AI.** `Samanabad`, `1`, `1 3`, `1 R` and `PATA ...` are answered
+by the same rules as before. The AI is asked only when the rules can't read a message. If Gemini is
+busy or unreachable, the old rules still answer, so no SMS goes unanswered. **Only the message text
+is sent to the AI, never the phone number**, and requests use `store: false`. On the free tier,
+Google may use the text to improve its products.
+
+---
+
+## How testing shaped Dastarkhawan
+
+Every part of the app was tested on real phones, with real SMS, against the real database. Most of
+what Dastarkhawan does today came from something that broke in testing. The main ones:
+
+| What we tested | What we saw | What we changed |
+|---|---|---|
+| Sending area names by SMS (Samanabad, Writers Colony, Mumtazabad, Gulberg) | Every reply said the area wasn't on the map. The logs showed the free OpenStreetMap services refusing our server (HTTP 403). | Added **LocationIQ** (free key), tried each map service on its own, and fell back to the city centre instead of failing. We chose not to hard-code a list of areas, so it works in any city. |
+| The same SMS from people in different cities | "Samanabad" exists in both Lahore and Multan. | A city written in the SMS (`Samanabad Multan`) is used and remembered for that phone, and a place must lie within 40 km of its city. |
+| The text of our own replies | The address came out twice ("Samanabad Multan, Samanabad Multan"). | Cleaned up how the address is written. |
+| Asking testers to send `KHANA Samanabad` | People just wrote the area's name. | The keyword became optional: the area alone works. |
+| Testers writing naturally (`samnabad mein 3 log`) | The rules couldn't read sentences or misspellings. | Added **Gemini** to read free-form SMS; clear messages still use the fast rules, which also answer when the AI is busy. |
+| Replies from the gateway phone | Supabase logged "reply sent", but the SIM showed "Not sent", and later replies got stuck. | Moved the gateway to another phone and SIM, and restarting the gateway service clears a stuck queue. We kept video evidence of the working gateway. |
+| The AI food photo check at night | Gemini answered correctly once, then returned "high demand" (HTTP 503) for every free model. | The check now tries three free models in two rounds, and posting is never blocked when the AI is busy. |
+| Installing the Android APK | "Dastarkhawan keeps stopping" on launch. The crash report pointed to WorkManager's database. Inspecting the APK showed WorkManager 2.9.1 running on an older Room 2.5.0. | Pinned WorkManager 2.10.1 (with Room 2.6.1) through a build plugin, and checked the libraries inside the new APK before sharing it. |
+| Rider sign up | Finish said "Couldn't save". The logs said "Bucket not found". | Added private storage for licence and CNIC photos (`fix-015`) and a clear message if it is missing. |
+| Small things on the phone | Pulling the dark-mode bell started pull-to-refresh; the side menu didn't cover the whole screen on Android; one animation crashed Expo Go. | Fixed each one and retested on the phone. |
+| Feedback while using it | Clutter on screens, donor names shown to families, and a ride fund anyone could use. | Removed the clutter, hid donor names from families, and made the ride fund donor-only. |
+
+---
+
 ## What's next for Dastarkhawan
 
 ### On the way
@@ -222,8 +312,9 @@ Collects the food and gives the code. Done.
 | **Login** | Supabase Auth: Google, phone number, and anonymous sign-in on first use |
 | **SMS server** | **Supabase Edge Functions** (Deno, TypeScript) |
 | **SMS gateway** | An Android phone running the open-source SMS Gateway app, with signed webhooks |
-| **Place search** | OpenStreetMap **Nominatim** and **Photon**, cached in the database |
+| **Place search** | **LocationIQ**, with OpenStreetMap **Nominatim** and **Photon** tried as well, cached in the database |
 | **Demo mode** | Runs with no backend at all, keeping everything on the phone (AsyncStorage) |
+| **AI** | **Google Gemini** (`gemini-3.6-flash`, Interactions API, JSON schema output) in Supabase Edge Functions: the food photo check (vision) and reading free-form SMS (text), with fallback models |
 | **Code quality** | TypeScript, ESLint, Prettier |
 
 ## Project structure
@@ -253,3 +344,14 @@ across phones:
 4. Optional: Google login ([`supabase/GOOGLE_LOGIN_SETUP.md`](supabase/GOOGLE_LOGIN_SETUP.md)).
 5. Optional: real SMS ([`supabase/SMS_GATEWAY_SETUP.md`](supabase/SMS_GATEWAY_SETUP.md)).
 6. Start the app again with `npx expo start --tunnel`.
+
+## Credits
+
+- **AI:** [Google Gemini](https://ai.google.dev) (free tier) reads food photos and free-form SMS.
+- **Maps and places:** [LocationIQ](https://locationiq.com) and [OpenStreetMap](https://www.openstreetmap.org/copyright)
+  (map data © OpenStreetMap contributors), Photon; `react-native-maps` in the app.
+- **SMS:** the open-source [SMS Gateway for Android](https://sms-gate.app) app on an ordinary phone.
+- **Backend:** [Supabase](https://supabase.com) (PostgreSQL, Auth, Storage, Edge Functions).
+- **App:** [Expo](https://expo.dev) and React Native, Expo push notifications with Firebase Cloud
+  Messaging, Ionicons, and the Manrope and Grand Hotel fonts from Google Fonts.
+- **Built by:** Umme Aiman.

@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useAuth } from '@/auth/auth';
@@ -16,6 +16,8 @@ import { useDonations } from '@/data/donations';
 import type { LatLng } from '@/data/food';
 import { areaFromAddress, currentAddress, useMyLocation } from '@/data/location';
 import { useLanguage } from '@/i18n/language';
+import { checkFoodPhoto, type FoodCheck } from '@/lib/food-check';
+import { backendOn } from '@/lib/supabase';
 
 const HOURS = [2, 4, 6, 12, 24] as const;
 const DAY = 24 * 60;
@@ -56,16 +58,41 @@ export default function NewPostScreen() {
   const [locateFailed, setLocateFailed] = useState(false);
   const [safe, setSafe] = useState(false);
   const [tried, setTried] = useState(false);
+  // The AI look at the photo (Gemini vision): fills the dish and servings, warns if it isn't food
+  // or looks spoiled. Only with the database; in demo mode there's nothing to call.
+  const [ai, setAi] = useState<{ status: 'checking' } | { status: 'done'; result: FoodCheck } | { status: 'failed' }>();
+  const photoRun = useRef(0);
 
   const errors = {
     dish: !dish.trim() ? t('errDish') : undefined,
     address: !address.trim() ? t('errAddress') : undefined,
     safe: !safe ? t('errSafety') : undefined,
     expiry: hours === 'custom' && customTime == null ? t('errExpiryTime') : undefined,
+    photo: ai?.status === 'done' && !ai.result.isFood ? t('aiNotFoodErr') : undefined,
   };
   const valid = !Object.values(errors).some(Boolean);
   const minutes = minutesFor(hours, customTime, now);
   const expiresAt = minutes != null ? new Date(now.getTime() + minutes * 60000) : undefined;
+
+  // Ask the AI about the new photo; an older answer arriving late is ignored.
+  const checkPhoto = async (base64: string, mediaType: string) => {
+    const run = ++photoRun.current;
+    setAi({ status: 'checking' });
+    const result = await checkFoodPhoto(base64, mediaType);
+    if (run !== photoRun.current) return;
+    if (!result) {
+      setAi({ status: 'failed' });
+      return;
+    }
+    setAi({ status: 'done', result });
+    if (result.isFood) {
+      const name = lang === 'ur' && result.dishUr ? result.dishUr : result.dishEn;
+      if (name && !dish.trim()) setDish(name);
+      setServings(result.servings);
+    }
+    // Looks spoiled: the donor has to look again and tick the safety box themselves.
+    if (result.looksSpoiled) setSafe(false);
+  };
 
   const pickPhoto = async (source: 'camera' | 'gallery') => {
     setPhotoError(false);
@@ -82,12 +109,16 @@ export default function NewPostScreen() {
       allowsEditing: true,
       aspect: [4, 3],
       quality: 0.6,
+      base64: backendOn, // for the AI photo check
     };
     const result =
       source === 'camera'
         ? await ImagePicker.launchCameraAsync(options)
         : await ImagePicker.launchImageLibraryAsync(options);
-    if (!result.canceled) setPhotoUri(result.assets[0].uri);
+    if (result.canceled) return;
+    const asset = result.assets[0];
+    setPhotoUri(asset.uri);
+    if (backendOn && asset.base64) checkPhoto(asset.base64, asset.mimeType ?? 'image/jpeg');
   };
 
   const useMyCurrentLocation = async () => {
@@ -141,6 +172,7 @@ export default function NewPostScreen() {
       footer={
         <>
           {saveError ? <Text style={[styles.error, text]}>{t('errNetwork')}</Text> : null}
+          {tried && errors.photo ? <Text style={[styles.error, text]}>{errors.photo}</Text> : null}
           <PrimaryButton label={t('postNow')} loading={saving} onPress={submit} />
         </>
       }>
@@ -163,6 +195,7 @@ export default function NewPostScreen() {
         </View>
       )}
       {photoError ? <Text style={[styles.error, text]}>{t('photoDenied')}</Text> : null}
+      {photoUri && ai ? <AiCard ai={ai} tried={tried} /> : null}
 
       <TextField
         label={t('dishName')}
@@ -271,6 +304,66 @@ export default function NewPostScreen() {
   );
 }
 
+/** What the AI saw in the photo, under it. */
+function AiCard({
+  ai,
+  tried,
+}: {
+  ai: { status: 'checking' } | { status: 'done'; result: FoodCheck } | { status: 'failed' };
+  tried: boolean;
+}) {
+  const { t, lang, text, row } = useLanguage();
+  if (ai.status === 'checking') {
+    return (
+      <View style={[styles.ai, row]}>
+        <ActivityIndicator size="small" color={Colors.primary} />
+        <Text style={[styles.aiText, text]}>{t('aiChecking')}</Text>
+      </View>
+    );
+  }
+  if (ai.status === 'failed') {
+    return (
+      <View style={[styles.ai, row]}>
+        <Ionicons name="cloud-offline-outline" size={18} color={Colors.muted} />
+        <Text style={[styles.aiSub, text]}>{t('aiFailed')}</Text>
+      </View>
+    );
+  }
+  const r = ai.result;
+  const dishName = lang === 'ur' && r.dishUr ? r.dishUr : r.dishEn;
+  const tone = !r.isFood ? 'bad' : r.looksSpoiled ? 'warn' : 'good';
+  return (
+    <View
+      style={[
+        styles.ai,
+        row,
+        tone === 'bad' && styles.aiBad,
+        tone === 'warn' && styles.aiWarn,
+        tone === 'good' && styles.aiGood,
+        tone === 'bad' && tried && { borderWidth: 2 },
+      ]}>
+      <Ionicons
+        name={tone === 'good' ? 'sparkles' : 'alert-circle'}
+        size={20}
+        color={tone === 'bad' ? Colors.danger : tone === 'warn' ? '#B7791F' : Colors.primary}
+      />
+      <View style={styles.flex}>
+        <Text style={[styles.aiText, text]}>
+          {tone === 'bad'
+            ? t('aiNotFood')
+            : tone === 'warn'
+              ? t('aiSpoiled')
+              : t('aiLooksLike', { dish: dishName, n: r.servings })}
+        </Text>
+        {tone !== 'good' && r.concern ? <Text style={[styles.aiSub, text]}>{r.concern}</Text> : null}
+        <Text style={[styles.aiSub, text]}>
+          {tone === 'bad' ? t('aiNotFoodHint') : tone === 'warn' ? t('aiSpoiledHint') : t('aiFilledHint')}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
 function PhotoButton({
   icon,
   label,
@@ -335,5 +428,20 @@ const styles = themed(() =>
     check: { alignItems: 'center', gap: 10 },
     checkText: { flex: 1, fontFamily: Fonts.semibold, fontSize: Type.body, lineHeight: 18, color: Colors.ink },
     error: { fontFamily: Fonts.semibold, fontSize: Type.body, color: Colors.danger },
+    flex: { flex: 1, gap: 3 },
+    ai: {
+      alignItems: 'flex-start',
+      gap: 10,
+      padding: 12,
+      borderRadius: Radius.md,
+      borderWidth: 1,
+      borderColor: Colors.line,
+      backgroundColor: Colors.surface,
+    },
+    aiGood: { borderColor: Colors.primary },
+    aiWarn: { borderColor: '#D69E2E', backgroundColor: 'rgba(214,158,46,0.08)' },
+    aiBad: { borderColor: Colors.danger, backgroundColor: 'rgba(197,48,48,0.06)' },
+    aiText: { fontFamily: Fonts.bold, fontSize: Type.body, lineHeight: 18, color: Colors.ink },
+    aiSub: { fontFamily: Fonts.regular, fontSize: 12, lineHeight: 17, color: Colors.muted },
   }),
 );
